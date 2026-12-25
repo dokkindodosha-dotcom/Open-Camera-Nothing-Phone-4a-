@@ -78,7 +78,7 @@ fun GalleryPreviewScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
-                title = { Text("Recent Captures") },
+                title = { Text(stringResource(R.string.gallery_title)) },
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -107,7 +107,7 @@ fun GalleryPreviewScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.size(6.dp))
-                        Text("System Picker")
+                        Text(stringResource(R.string.gallery_system_picker))
                     }
                 },
             )
@@ -220,6 +220,7 @@ fun GalleryPreviewScreen(
                                         maxLines = 1,
                                     )
                                 }
+                                val shareChooserTitle = stringResource(R.string.gallery_share_chooser)
                                 IconButton(
                                     onClick = {
                                         val share = Intent(Intent.ACTION_SEND).apply {
@@ -228,13 +229,13 @@ fun GalleryPreviewScreen(
                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                         }
                                         runCatching {
-                                            context.startActivity(Intent.createChooser(share, "Share capture"))
+                                            context.startActivity(Intent.createChooser(share, shareChooserTitle))
                                         }
                                     },
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Share,
-                                        contentDescription = "Share ${item.displayName}",
+                                        contentDescription = stringResource(R.string.cd_share_item, item.displayName),
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }

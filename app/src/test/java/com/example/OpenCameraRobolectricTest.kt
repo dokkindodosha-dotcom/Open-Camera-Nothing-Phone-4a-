@@ -21,6 +21,7 @@ import com.example.camera.model.ProManualState
 import com.example.camera.model.TimerOption
 import com.example.camera.ui.components.Nothing4aLensSelectorBar
 import com.example.camera.ui.components.ProManualControlPanel
+import com.example.camera.ui.components.ZoomArcDial
 import com.example.camera.ui.screens.GalleryPreviewScreen
 import com.example.camera.ui.screens.SettingsScreen
 import com.example.camera.viewmodel.OpenCameraViewModel
@@ -241,5 +242,59 @@ class OpenCameraRobolectricTest {
         assertEquals("Grid: Crosshair", vm.uiState.value.statusBanner)
         vm.setTimerOption(TimerOption.TEN)
         assertEquals("Timer: 10s", vm.uiState.value.statusBanner)
+    }
+
+    @Test
+    fun `zoom arc dial displays readout focal length selects preset and closes`() {
+        var selectedStop = 1.0f
+        var closed = false
+
+        composeTestRule.setContent {
+            OpenCameraTheme(themeStyle = AppThemeStyle.NOTHING_OBSIDIAN) {
+                ZoomArcDial(
+                    currentZoom = 3.5f,
+                    minZoom = 0.6f,
+                    maxZoom = 70.0f,
+                    lensStops = Nothing4aHardwareProfile.rearLensStops,
+                    onZoomDrag = {},
+                    onSelectStop = { selectedStop = it },
+                    onInteractionStart = {},
+                    onInteractionEnd = {},
+                    onClose = { closed = true },
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("zoom_arc_dial").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("zoom_arc_readout").assertIsDisplayed()
+        composeTestRule.onNodeWithText("84mm").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("zoom_arc_stop_ultra").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(70.0f, selectedStop, 0.01f)
+
+        composeTestRule.onNodeWithTag("zoom_arc_close_button").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(closed)
+    }
+
+    @Test
+    fun `tapping already active lens stop opens zoom arc dial`() {
+        var dialOpened = false
+        composeTestRule.setContent {
+            OpenCameraTheme(themeStyle = AppThemeStyle.MATERIAL_YOU_DYNAMIC) {
+                Nothing4aLensSelectorBar(
+                    lensStops = Nothing4aHardwareProfile.rearLensStops,
+                    currentZoom = 1.0f,
+                    maxZoom = 70.0f,
+                    onSelectZoom = {},
+                    onOpenDial = { dialOpened = true },
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("lens_stop_1x").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(dialOpened)
     }
 }

@@ -8,13 +8,17 @@ import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -75,8 +79,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -95,6 +101,8 @@ import com.example.camera.model.CaptureMode
 import com.example.camera.model.FlashMode
 import com.example.camera.model.GridOverlay
 import com.example.camera.model.TimerOption
+import com.example.camera.model.ZoomSmoother
+import com.example.camera.model.labelRes
 import com.example.camera.ui.components.CompositionGridOverlay
 import com.example.camera.ui.components.CountdownOverlay
 import com.example.camera.ui.components.FocusReticleOverlay
@@ -104,7 +112,11 @@ import com.example.camera.ui.components.LiveHistogramCard
 import com.example.camera.ui.components.Nothing4aLensSelectorBar
 import com.example.camera.ui.components.ProManualControlPanel
 import com.example.camera.ui.components.TelemetryHudBanner
+import com.example.camera.ui.components.ZoomArcDial
+import com.example.camera.ui.components.ZoomArcToggleButton
+import com.example.camera.ui.components.ZoomIndicatorPill
 import com.example.camera.viewmodel.OpenCameraViewModel
+import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.abs
 
@@ -180,6 +192,25 @@ fun CameraScreen(
                 viewModel.bindCamera(lifecycleOwner, previewView)
             }
 
+            var isZoomDialExpanded by remember { mutableStateOf(false) }
+            var isDialDragging by remember { mutableStateOf(false) }
+            val latestZoom by rememberUpdatedState(uiState.zoomRatio)
+            val lensBarPxPerDoubling = with(LocalDensity.current) { 128.dp.toPx() }
+
+            LaunchedEffect(uiState.zoomDetentTick) {
+                if (uiState.zoomDetentTick > 0) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+            }
+
+            // Auto-collapse semi-circle zoom dial after inactivity when not actively dragging
+            LaunchedEffect(isZoomDialExpanded, isDialDragging, uiState.zoomRatio) {
+                if (isZoomDialExpanded && !isDialDragging) {
+                    delay(3_200L)
+                    isZoomDialExpanded = false
+                }
+            }
+
             DisposableEffect(lifecycleOwner) {
                 onDispose {
                     if (latestIsRecording) viewModel.stopRecording()
@@ -211,10 +242,29 @@ fun CameraScreen(
                 Box(
                     modifier = previewSizeModifier
                         .clip(RoundedCornerShape(20.dp))
-                        .pointerInput(uiState.zoomRatio, uiState.capabilities) {
-                            detectTransformGestures { _, _, zoomChange, _ ->
-                                if (abs(zoomChange - 1f) > 0.005f) {
-                                    viewModel.setZoomRatio(uiState.zoomRatio * zoomChange)
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                var isPinching = false
+                                try {
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        val pressedCount = event.changes.count { it.pressed }
+                                        if (pressedCount >= 2) {
+                                            isPinching = true
+                                            val zoomChange = event.calculateZoom()
+                                            if (abs(zoomChange - 1f) > 0.002f) {
+                                                viewModel.onPinchZoom(zoomChange)
+                                            }
+                                            event.changes.forEach { change ->
+                                                if (change.positionChanged()) change.consume()
+                                            }
+                                        }
+                                    } while (event.changes.any { it.pressed })
+                                } finally {
+                                    if (isPinching) {
+                                        viewModel.onPinchEnded()
+                                    }
                                 }
                             }
                         }
@@ -250,6 +300,18 @@ fun CameraScreen(
                         enabled = settings.glyphFillEnabled,
                         warmth = settings.glyphFillWarmth,
                     )
+
+                    if (!isZoomDialExpanded) {
+                        ZoomArcToggleButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                isZoomDialExpanded = true
+                            },
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(12.dp),
+                        )
+                    }
 
                     if (settings.showHistogram && uiState.captureMode != CaptureMode.VIDEO) {
                         LiveHistogramCard(
@@ -336,7 +398,7 @@ fun CameraScreen(
                             )
                             if (settings.timerOption != TimerOption.OFF) {
                                 Text(
-                                    text = settings.timerOption.label,
+                                    text = stringResource(settings.timerOption.labelRes()),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -369,7 +431,7 @@ fun CameraScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.WbSunny,
-                            contentDescription = "Toggle Glyph fill light",
+                            contentDescription = stringResource(R.string.cd_glyph_fill),
                             tint = if (settings.glyphFillEnabled) {
                                 MaterialTheme.colorScheme.tertiary
                             } else {
@@ -473,12 +535,62 @@ fun CameraScreen(
                     .padding(bottom = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Nothing4aLensSelectorBar(
-                    lensStops = uiState.availableLensStops,
-                    currentZoom = uiState.zoomRatio,
-                    maxZoom = uiState.capabilities.maxZoom,
-                    onSelectZoom = { viewModel.setZoomRatio(it) },
+                ZoomIndicatorPill(
+                    zoomRatio = uiState.zoomRatio,
+                    visible = uiState.isZooming && !isZoomDialExpanded,
+                    modifier = Modifier.padding(bottom = 6.dp),
                 )
+
+                AnimatedVisibility(
+                    visible = isZoomDialExpanded,
+                    enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
+                    exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+                ) {
+                    ZoomArcDial(
+                        currentZoom = uiState.zoomRatio,
+                        minZoom = uiState.capabilities.minZoom,
+                        maxZoom = uiState.capabilities.maxZoom,
+                        lensStops = uiState.availableLensStops,
+                        onZoomDrag = { nextZoom -> viewModel.onDialZoom(nextZoom) },
+                        onSelectStop = { target -> viewModel.setZoomRatio(target) },
+                        onInteractionStart = { isDialDragging = true },
+                        onInteractionEnd = {
+                            isDialDragging = false
+                            viewModel.onDialInteractionEnded()
+                        },
+                        onClose = {
+                            isDialDragging = false
+                            isZoomDialExpanded = false
+                        },
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = !isZoomDialExpanded,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
+                    Nothing4aLensSelectorBar(
+                        lensStops = uiState.availableLensStops,
+                        currentZoom = uiState.zoomRatio,
+                        maxZoom = uiState.capabilities.maxZoom,
+                        onSelectZoom = { viewModel.setZoomRatio(it) },
+                        onOpenDial = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            isZoomDialExpanded = true
+                        },
+                        onDragDial = { dragDelta ->
+                            val next = ZoomSmoother.applyDialDrag(
+                                currentZoom = latestZoom,
+                                dragDeltaPx = dragDelta,
+                                pixelsPerDoubling = lensBarPxPerDoubling,
+                                minZoom = uiState.capabilities.minZoom,
+                                maxZoom = uiState.capabilities.maxZoom,
+                            )
+                            viewModel.onDialZoom(next)
+                        },
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -522,7 +634,7 @@ fun CameraScreen(
                                 .testTag("mode_${mode.name.lowercase()}"),
                         ) {
                             Text(
-                                text = mode.label,
+                                text = stringResource(mode.labelRes()),
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 ),
@@ -593,7 +705,7 @@ fun CameraScreen(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = if (uiState.isRecordingPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                                        contentDescription = "Pause or resume recording",
+                                        contentDescription = stringResource(R.string.cd_pause_resume),
                                         tint = Color.White,
                                     )
                                 }
@@ -681,7 +793,7 @@ fun CameraScreen(
                         onClick = { viewModel.clearError() },
                         modifier = Modifier.testTag("error_dismiss_button"),
                     ) {
-                        Text("Dismiss")
+                        Text(stringResource(R.string.action_dismiss))
                     }
                 }
             }

@@ -165,6 +165,8 @@ data class CameraUiState(
     val lensFacing: Int = CameraSelector.LENS_FACING_BACK,
     val flashMode: FlashMode = FlashMode.AUTO,
     val zoomRatio: Float = 1.0f,
+    val isZooming: Boolean = false,
+    val zoomDetentTick: Int = 0,
     val isRecording: Boolean = false,
     val isRecordingPaused: Boolean = false,
     val recordingDurationSeconds: Long = 0L,

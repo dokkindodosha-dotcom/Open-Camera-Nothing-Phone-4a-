@@ -6,6 +6,8 @@ import androidx.camera.view.PreviewView
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.viewModelScope
+import androidx.annotation.StringRes
+import com.example.R
 import com.example.camera.engine.OpenCameraEngine
 import com.example.camera.model.AspectRatioOption
 import com.example.camera.model.CameraSettingsState
@@ -19,6 +21,8 @@ import com.example.camera.model.GridOverlay
 import com.example.camera.model.TimerOption
 import com.example.camera.model.VideoResolution
 import com.example.camera.model.WhiteBalancePreset
+import com.example.camera.model.ZoomSmoother
+import com.example.camera.model.labelRes
 import com.example.camera.sensor.HorizonSensorMonitor
 import com.example.data.SettingsRepository
 import com.example.ui.theme.AppThemeStyle
@@ -31,6 +35,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.ln
 
 class OpenCameraViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -51,6 +57,9 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
     private var recordingTickerJob: Job? = null
     private var bannerJob: Job? = null
     private var focusClearJob: Job? = null
+    private var targetZoomRatio: Float = 1.0f
+    private var zoomJob: Job? = null
+    private var zoomHideJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -82,7 +91,10 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
                     _uiState.update { it.copy(histogramBins = bins) }
                 },
                 onZoomUpdated = { zoom ->
-                    _uiState.update { it.copy(zoomRatio = zoom) }
+                    if (!_uiState.value.isZooming) {
+                        targetZoomRatio = zoom
+                        _uiState.update { it.copy(zoomRatio = zoom) }
+                    }
                 },
                 onCapabilitiesDetected = { caps, stops ->
                     _uiState.update {
@@ -112,9 +124,9 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
             )
         }
         val banner = when (mode) {
-            CaptureMode.HIRES_50MP -> "50MP High-Resolution Sensor Mode"
-            CaptureMode.PRO -> "Pro Manual Camera2 Mode"
-            CaptureMode.VIDEO -> settingsState.value.videoResolution.label
+            CaptureMode.HIRES_50MP -> appString(R.string.banner_50mp)
+            CaptureMode.PRO -> appString(R.string.banner_pro)
+            CaptureMode.VIDEO -> appString(settingsState.value.videoResolution.labelRes())
             CaptureMode.PHOTO -> null
         }
         if (banner != null) showStatusBanner(banner)
@@ -123,6 +135,9 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
     fun switchCamera() {
         if (_uiState.value.isRecording) return
         timerJob?.cancel()
+        zoomJob?.cancel()
+        zoomHideJob?.cancel()
+        targetZoomRatio = 1.0f
         _uiState.update {
             val nextFacing = if (it.lensFacing == CameraSelector.LENS_FACING_BACK) {
                 CameraSelector.LENS_FACING_FRONT
@@ -133,6 +148,7 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
             it.copy(
                 lensFacing = nextFacing,
                 zoomRatio = 1.0f,
+                isZooming = false,
                 aeLocked = false,
                 flashMode = nextFlash,
                 countdownRemainingSeconds = 0,
@@ -140,11 +156,110 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun onPinchZoom(zoomFactor: Float) {
+        if (!zoomFactor.isFinite() || zoomFactor <= 0f || abs(zoomFactor - 1f) < 0.001f) return
+        val caps = _uiState.value.capabilities
+        if (zoomJob?.isActive != true) {
+            targetZoomRatio = _uiState.value.zoomRatio.coerceIn(caps.minZoom, caps.maxZoom)
+        }
+        targetZoomRatio = (targetZoomRatio * zoomFactor).coerceIn(caps.minZoom, caps.maxZoom)
+        zoomHideJob?.cancel()
+        if (!_uiState.value.isZooming) {
+            _uiState.update { it.copy(isZooming = true) }
+        }
+        startSmoothZoomLoop(alpha = 0.28f, autoHideAfterSettle = false)
+    }
+
+    fun onPinchEnded() {
+        scheduleZoomIndicatorHide()
+    }
+
+    fun onDialZoom(zoomRatio: Float) {
+        if (!zoomRatio.isFinite()) return
+        val state = _uiState.value
+        val caps = state.capabilities
+        val clamped = zoomRatio.coerceIn(caps.minZoom, caps.maxZoom)
+        targetZoomRatio = clamped
+        zoomHideJob?.cancel()
+
+        val previous = state.zoomRatio.coerceIn(caps.minZoom, caps.maxZoom)
+        val stopValues = state.availableLensStops.map { it.zoomRatio }
+        val crossed = ZoomSmoother.crossedLensStop(previous, clamped, stopValues) != null
+
+        _uiState.update {
+            it.copy(
+                zoomRatio = clamped,
+                isZooming = true,
+                zoomDetentTick = if (crossed) it.zoomDetentTick + 1 else it.zoomDetentTick,
+            )
+        }
+        // Keep smoothing loop responsive if jumping across rapid drag increments
+        if (zoomJob?.isActive != true) {
+            engine.setZoomRatio(clamped)
+        }
+    }
+
+    fun onDialInteractionEnded() {
+        scheduleZoomIndicatorHide()
+    }
+
     fun setZoomRatio(zoomRatio: Float) {
         val caps = _uiState.value.capabilities
-        val clamped = zoomRatio.coerceIn(caps.minZoom, caps.maxZoom)
-        _uiState.update { it.copy(zoomRatio = clamped) }
-        engine.setZoomRatio(clamped)
+        targetZoomRatio = zoomRatio.coerceIn(caps.minZoom, caps.maxZoom)
+        zoomHideJob?.cancel()
+        _uiState.update { it.copy(isZooming = true) }
+        startSmoothZoomLoop(alpha = 0.22f, autoHideAfterSettle = true)
+    }
+
+    private fun startSmoothZoomLoop(alpha: Float, autoHideAfterSettle: Boolean) {
+        if (zoomJob?.isActive == true) return
+        zoomJob = viewModelScope.launch {
+            while (true) {
+                val state = _uiState.value
+                val caps = state.capabilities
+                val previous = state.zoomRatio.coerceIn(caps.minZoom, caps.maxZoom)
+                val target = targetZoomRatio.coerceIn(caps.minZoom, caps.maxZoom)
+                val next = ZoomSmoother.stepLogZoom(
+                    current = previous,
+                    target = target,
+                    alpha = alpha,
+                    minZoom = caps.minZoom,
+                    maxZoom = caps.maxZoom,
+                )
+                val stopValues = state.availableLensStops.map { it.zoomRatio }
+                val crossed = ZoomSmoother.crossedLensStop(previous, next, stopValues) != null
+
+                _uiState.update {
+                    it.copy(
+                        zoomRatio = next,
+                        zoomDetentTick = if (crossed) it.zoomDetentTick + 1 else it.zoomDetentTick,
+                    )
+                }
+                engine.setZoomRatio(next)
+
+                val settled = abs(ln(next.coerceAtLeast(0.1f)) - ln(target.coerceAtLeast(0.1f))) < 0.002f
+                if (settled) {
+                    if (next != target) {
+                        _uiState.update { it.copy(zoomRatio = target) }
+                        engine.setZoomRatio(target)
+                    }
+                    break
+                }
+                delay(8L)
+            }
+            zoomJob = null
+            if (autoHideAfterSettle) {
+                scheduleZoomIndicatorHide()
+            }
+        }
+    }
+
+    private fun scheduleZoomIndicatorHide() {
+        zoomHideJob?.cancel()
+        zoomHideJob = viewModelScope.launch {
+            delay(450L)
+            _uiState.update { it.copy(isZooming = false) }
+        }
     }
 
     fun cycleFlashMode() {
@@ -161,7 +276,11 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
         }
         _uiState.update { it.copy(flashMode = next) }
         engine.setFlashMode(next)
-        val label = if (!hasFlash) "No hardware flash (use Glyph Fill)" else "Flash: ${next.label}"
+        val label = if (!hasFlash) {
+            appString(R.string.banner_no_flash)
+        } else {
+            appString(R.string.banner_flash_fmt, appString(next.labelRes()))
+        }
         showStatusBanner(label)
     }
 
@@ -177,7 +296,7 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
                 aeLocked = lockAeAf,
             )
         }
-        if (lockAeAf) showStatusBanner("AE / AF Locked")
+        if (lockAeAf) showStatusBanner(appString(R.string.banner_ae_af_locked))
         focusClearJob?.cancel()
         focusClearJob = viewModelScope.launch {
             delay(if (lockAeAf) 4_000L else 1_800L)
@@ -202,7 +321,7 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
         if (ui.countdownRemainingSeconds > 0) {
             timerJob?.cancel()
             _uiState.update { it.copy(countdownRemainingSeconds = 0) }
-            showStatusBanner("Timer cancelled")
+            showStatusBanner(appString(R.string.banner_timer_cancelled))
             return
         }
 
@@ -226,7 +345,7 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(isCapturing = true) }
         val isoText = ui.proState.iso?.let { "ISO $it" } ?: "ISO Auto"
         val zoomText = String.format(java.util.Locale.US, "%.1fx", ui.zoomRatio)
-        val summary = "${ui.captureMode.label} · $zoomText · $isoText"
+        val summary = "${appString(ui.captureMode.labelRes())} · $zoomText · $isoText"
 
         engine.capturePhoto(
             settings = settings,
@@ -239,7 +358,7 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
                         recentItems = (listOf(item) + current.recentItems).take(30),
                     )
                 }
-                showStatusBanner("Saved ${item.displayName}")
+                showStatusBanner(appString(R.string.banner_saved_fmt, item.displayName))
             },
             onError = { err ->
                 _uiState.update { it.copy(isCapturing = false, errorMessage = err) }
@@ -267,7 +386,7 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
                         recentItems = (listOf(item) + current.recentItems).take(30),
                     )
                 }
-                showStatusBanner("Video saved: ${item.displayName}")
+                showStatusBanner(appString(R.string.banner_video_saved_fmt, item.displayName))
             },
             onError = { err ->
                 recordingTickerJob?.cancel()
@@ -352,13 +471,13 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
             )
         }
         engine.applyProParameters(_uiState.value.proState, settingsState.value)
-        showStatusBanner("Pro settings reset to Auto")
+        showStatusBanner(appString(R.string.banner_pro_reset))
     }
 
     // Settings updates persisted in DataStore
     fun setGridOverlay(grid: GridOverlay) {
         updateSettings { it.copy(gridOverlay = grid) }
-        showStatusBanner("Grid: ${grid.label}")
+        showStatusBanner(appString(R.string.banner_grid_fmt, appString(grid.labelRes())))
     }
 
     fun cycleGridOverlay() {
@@ -373,7 +492,7 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setTimerOption(timer: TimerOption) {
         updateSettings { it.copy(timerOption = timer) }
-        showStatusBanner("Timer: ${timer.label}")
+        showStatusBanner(appString(R.string.banner_timer_fmt, appString(timer.labelRes())))
     }
 
     fun cycleTimerOption() {
@@ -389,13 +508,13 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
     fun toggleHdr() {
         val next = !settingsState.value.hdrEnabled
         updateSettings { it.copy(hdrEnabled = next) }
-        showStatusBanner(if (next) "HDR Optimization On" else "HDR Off")
+        showStatusBanner(appString(if (next) R.string.banner_hdr_on else R.string.banner_hdr_off))
     }
 
     fun toggleDro() {
         val next = !settingsState.value.droEnabled
         updateSettings { it.copy(droEnabled = next) }
-        showStatusBanner(if (next) "DRO Dynamic Range On" else "DRO Off")
+        showStatusBanner(appString(if (next) R.string.banner_dro_on else R.string.banner_dro_off))
     }
 
     fun toggleHorizonLevel() {
@@ -413,13 +532,13 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
     fun toggleNothing4aProfile() {
         val next = !settingsState.value.nothing4aProfileEnabled
         updateSettings { it.copy(nothing4aProfileEnabled = next) }
-        showStatusBanner(if (next) "Nothing 4a Profile Enabled" else "Generic Open Camera Profile")
+        showStatusBanner(appString(if (next) R.string.banner_nothing_on else R.string.banner_nothing_off))
     }
 
     fun toggleGlyphFill() {
         val next = !settingsState.value.glyphFillEnabled
         updateSettings { it.copy(glyphFillEnabled = next) }
-        showStatusBanner(if (next) "Glyph Fill Light Active" else "Glyph Fill Off")
+        showStatusBanner(appString(if (next) R.string.banner_glyph_on else R.string.banner_glyph_off))
     }
 
     fun setGlyphWarmth(warmth: Float) {
@@ -481,8 +600,13 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    private fun appString(@StringRes resId: Int, vararg args: Any): String =
+        getApplication<Application>().getString(resId, *args)
+
     override fun onCleared() {
         super.onCleared()
+        zoomJob?.cancel()
+        zoomHideJob?.cancel()
         engine.release()
     }
 }

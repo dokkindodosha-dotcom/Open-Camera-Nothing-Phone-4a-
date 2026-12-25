@@ -3,13 +3,18 @@
     <string name="permission_camera_title">Camera Access Required</string>
     <string name="permission_camera_rationale">Open Camera needs camera access to render the live viewfinder, capture photos, and control Nothing Phone (4a) optical lenses.</string>
     <string name="permission_grant_action">Allow Camera</string>
+
+    <!-- Modes -->
     <string name="mode_photo">PHOTO</string>
     <string name="mode_video">VIDEO</string>
     <string name="mode_pro">PRO</string>
     <string name="mode_portrait">50MP</string>
+
+    <!-- Content descriptions -->
     <string name="cd_shutter">Capture photo</string>
     <string name="cd_record_start">Start video recording</string>
     <string name="cd_record_stop">Stop video recording</string>
+    <string name="cd_pause_resume">Pause or resume recording</string>
     <string name="cd_switch_camera">Switch front or rear camera</string>
     <string name="cd_gallery">Open recent capture</string>
     <string name="cd_settings">Open Camera settings</string>
@@ -18,10 +23,132 @@
     <string name="cd_hdr">Toggle HDR optimization</string>
     <string name="cd_grid">Cycle composition grid</string>
     <string name="cd_timer">Cycle self-timer</string>
+    <string name="cd_glyph_fill">Toggle Glyph fill light</string>
     <string name="cd_level">Toggle horizon level indicator</string>
+    <string name="cd_reset_pro">Reset Pro controls to Auto</string>
     <string name="cd_close">Close</string>
+    <string name="cd_share_item">Share %1$s</string>
+    <string name="cd_zoom_dial">Open precision zoom dial</string>
+    <string name="cd_close_zoom_dial">Close precision zoom dial</string>
+
+    <!-- Common -->
+    <string name="action_dismiss">Dismiss</string>
+    <string name="label_auto">AUTO</string>
+    <string name="label_glyph_tone">Glyph Tone</string>
+    <string name="label_luma">LUMA</string>
+    <string name="label_hdr">HDR</string>
+
+    <!-- Pro control tabs -->
+    <string name="pro_tab_ev">EV</string>
+    <string name="pro_tab_iso">ISO</string>
+    <string name="pro_tab_shutter">SHUTTER</string>
+    <string name="pro_tab_focus">FOCUS</string>
+    <string name="pro_tab_wb">WB</string>
+
+    <!-- Flash labels -->
+    <string name="flash_off">Off</string>
+    <string name="flash_auto">Auto</string>
+    <string name="flash_on">On</string>
+    <string name="flash_torch">Glyph Fill</string>
+
+    <!-- Grid labels -->
+    <string name="grid_none">Off</string>
+    <string name="grid_thirds">3x3 Thirds</string>
+    <string name="grid_golden">Phi Golden</string>
+    <string name="grid_crosshair">Crosshair</string>
+
+    <!-- Timer labels -->
+    <string name="timer_off">Off</string>
+    <string name="timer_3s">3s</string>
+    <string name="timer_5s">5s</string>
+    <string name="timer_10s">10s</string>
+
+    <!-- Color profiles -->
+    <string name="color_standard">Standard</string>
+    <string name="color_nothing_true">Nothing True</string>
+    <string name="color_vivid">Vivid</string>
+    <string name="color_mono">B&amp;W Mono</string>
+
+    <!-- Video resolutions -->
+    <string name="video_uhd_4k_30">4K UHD · 30 fps (OIS)</string>
+    <string name="video_fhd_1080_60">1080p · 60 fps</string>
+    <string name="video_fhd_1080_30">1080p · 30 fps</string>
+    <string name="video_hd_720_30">720p · 30 fps</string>
+
+    <!-- Settings Screen -->
     <string name="settings_title">Open Camera Settings</string>
     <string name="settings_nothing_badge">Nothing Phone (4a) Profile Active</string>
+    <string name="settings_nothing_desc">Calibrated for 50MP GN9 OIS (1x), 50MP JN5 3.5x Periscope, 8MP IMX355 120° Ultra-Wide, and 32MP Front (%1$s).</string>
+    <string name="settings_nothing_profile_title">Nothing Phone (4a) Lens &amp; Tone Profile</string>
+    <string name="settings_nothing_profile_sub">Enable calibrated 0.6x / 1x / 2x / 3.5x / 7x optical stops</string>
+    <string name="settings_glyph_title">Glyph Fill Light Assist</string>
+    <string name="settings_glyph_sub">Warm/cool screen ring fill for macro &amp; front portraits</string>
+    <string name="settings_glyph_temp">Glyph Color Temperature</string>
+
+    <string name="settings_section_appearance">Material You Appearance</string>
+    <string name="settings_theme_engine">Theme Engine</string>
+    <string name="theme_material_you">Material You Dynamic</string>
+    <string name="theme_nothing_obsidian">Nothing Obsidian</string>
+
+    <string name="settings_section_photo">Photo &amp; Processing</string>
+    <string name="settings_aspect_ratio">Aspect Ratio</string>
+    <string name="settings_color_profile">Color Profile</string>
+    <string name="settings_hdr_title">HDR Auto Optimization</string>
+    <string name="settings_hdr_sub">Multi-frame highlight &amp; shadow balancing</string>
+    <string name="settings_dro_title">DRO (Dynamic Range Optimization)</string>
+    <string name="settings_dro_sub">Preserve shadow detail in high-contrast scenes</string>
+    <string name="settings_raw_title">RAW / DNG Preference</string>
+    <string name="settings_raw_supported">Hardware RAW sensor supported</string>
+    <string name="settings_raw_fallback">Saved as high-bitrate JPEG on this sensor</string>
+
+    <string name="settings_section_video">Video &amp; Stabilization</string>
+    <string name="settings_video_quality">Video Quality</string>
+    <string name="settings_stab_title">OIS + EIS Video Stabilization</string>
+    <string name="settings_stab_sub">Keep handheld 4K and 1080p footage steady</string>
+    <string name="settings_audio_title">Record Audio</string>
+    <string name="settings_audio_sub">Capture stereo microphone audio with video</string>
+
+    <string name="settings_section_hud">Open Camera Viewfinder HUD</string>
+    <string name="settings_grid_title">Composition Grid</string>
+    <string name="settings_horizon_title">Horizon Level Indicator</string>
+    <string name="settings_horizon_sub">Real-time gyroscope roll spirit level</string>
+    <string name="settings_histogram_title">Live Luma Histogram</string>
+    <string name="settings_histogram_sub">Real-time brightness distribution graph</string>
+    <string name="settings_telemetry_title">Sensor Telemetry Strip</string>
+    <string name="settings_telemetry_sub">Show lens specs, ISO, EV, and active profile</string>
+
+    <string name="settings_section_shutter">Shutter &amp; Controls</string>
+    <string name="settings_timer_title">Self-Timer</string>
+    <string name="settings_volume_shutter_title">Volume Keys Shutter</string>
+    <string name="settings_volume_shutter_sub">Press Volume Up/Down to take photo or toggle video</string>
+    <string name="settings_shutter_sound_title">Shutter Sound</string>
+    <string name="settings_shutter_sound_sub">Play audible camera shutter feedback</string>
+
+    <!-- Gallery Screen -->
+    <string name="gallery_title">Recent Captures</string>
+    <string name="gallery_system_picker">System Picker</string>
+    <string name="gallery_share_chooser">Share capture</string>
     <string name="gallery_empty_title">No captures yet</string>
     <string name="gallery_empty_subtitle">Photos and videos captured with Open Camera appear here.</string>
+
+    <!-- Status banners -->
+    <string name="banner_50mp">50MP High-Resolution Sensor Mode</string>
+    <string name="banner_pro">Pro Manual Camera2 Mode</string>
+    <string name="banner_flash_fmt">Flash: %1$s</string>
+    <string name="banner_no_flash">No hardware flash (use Glyph Fill)</string>
+    <string name="banner_ae_af_locked">AE / AF Locked</string>
+    <string name="banner_timer_cancelled">Timer cancelled</string>
+    <string name="banner_saved_fmt">Saved %1$s</string>
+    <string name="banner_video_saved_fmt">Video saved: %1$s</string>
+    <string name="banner_pro_reset">Pro settings reset to Auto</string>
+    <string name="banner_grid_fmt">Grid: %1$s</string>
+    <string name="banner_timer_fmt">Timer: %1$s</string>
+    <string name="banner_hdr_on">HDR Optimization On</string>
+    <string name="banner_hdr_off">HDR Off</string>
+    <string name="banner_dro_on">DRO Dynamic Range On</string>
+    <string name="banner_dro_off">DRO Off</string>
+    <string name="banner_nothing_on">Nothing 4a Profile Enabled</string>
+    <string name="banner_nothing_off">Generic Open Camera Profile</string>
+    <string name="banner_glyph_on">Glyph Fill Light Active</string>
+    <string name="banner_glyph_off">Glyph Fill Off</string>
 </resources>

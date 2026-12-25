@@ -43,10 +43,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.camera.model.FocusTapIndicator
 import com.example.camera.model.GridOverlay
 import java.util.Locale
@@ -193,7 +195,7 @@ fun LiveHistogramCard(
             horizontalAlignment = Alignment.End,
         ) {
             Text(
-                text = "LUMA",
+                text = stringResource(R.string.label_luma),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                 color = Color.White.copy(alpha = 0.7f),
             )
@@ -404,7 +406,7 @@ fun TelemetryHudBanner(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (hdrActive) {
-                    HudPill(text = "HDR", highlight = true)
+                    HudPill(text = stringResource(R.string.label_hdr), highlight = true)
                 }
                 HudPill(text = colorProfileLabel, highlight = false)
                 HudPill(text = aspectLabel, highlight = false)
@@ -437,5 +439,37 @@ private fun HudPill(text: String, highlight: Boolean) {
             color = if (highlight) MaterialTheme.colorScheme.onSecondaryContainer else Color.White,
             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
         )
+    }
+}
+
+@Composable
+fun ZoomIndicatorPill(
+    zoomRatio: Float,
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn() + scaleIn(initialScale = 0.9f),
+        exit = fadeOut() + scaleOut(targetScale = 0.9f),
+        modifier = modifier,
+    ) {
+        val label = if (zoomRatio >= 10f) {
+            String.format(Locale.US, "%.0fx", zoomRatio)
+        } else {
+            String.format(Locale.US, "%.1fx", zoomRatio)
+        }
+        Surface(
+            color = Color.Black.copy(alpha = 0.72f),
+            shape = RoundedCornerShape(18.dp),
+            tonalElevation = 4.dp,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+            )
+        }
     }
 }

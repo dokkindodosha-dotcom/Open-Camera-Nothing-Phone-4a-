@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,16 +38,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.annotation.StringRes
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.camera.model.CameraCapabilities
 import com.example.camera.model.FocusMode
 import com.example.camera.model.LensStop
@@ -62,11 +68,29 @@ fun Nothing4aLensSelectorBar(
     maxZoom: Float,
     onSelectZoom: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenDial: (() -> Unit)? = null,
+    onDragDial: ((Float) -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
+    val latestOnOpenDial by rememberUpdatedState(onOpenDial)
+    val latestOnDragDial by rememberUpdatedState(onDragDial)
 
     Surface(
-        modifier = modifier,
+        modifier = modifier.then(
+            if (onOpenDial != null || onDragDial != null) {
+                Modifier.pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { latestOnOpenDial?.invoke() },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            latestOnDragDial?.invoke(dragAmount)
+                        },
+                    )
+                }
+            } else {
+                Modifier
+            }
+        ),
         color = Color.Black.copy(alpha = 0.62f),
         shape = RoundedCornerShape(28.dp),
         tonalElevation = 3.dp,
@@ -98,7 +122,11 @@ fun Nothing4aLensSelectorBar(
                         )
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectZoom(stop.zoomRatio)
+                            if (isSelected && onOpenDial != null) {
+                                onOpenDial()
+                            } else {
+                                onSelectZoom(stop.zoomRatio)
+                            }
                         }
                         .padding(horizontal = 11.dp, vertical = 7.dp)
                         .testTag("lens_stop_${stop.displayLabel}"),
@@ -130,7 +158,11 @@ fun Nothing4aLensSelectorBar(
                         )
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectZoom(ultraTarget)
+                            if (ultraSelected && onOpenDial != null) {
+                                onOpenDial()
+                            } else {
+                                onSelectZoom(ultraTarget)
+                            }
                         }
                         .padding(horizontal = 10.dp, vertical = 7.dp)
                         .testTag("lens_stop_ultra"),
@@ -147,12 +179,12 @@ fun Nothing4aLensSelectorBar(
     }
 }
 
-private enum class ProControlTab(val title: String) {
-    EV("EV"),
-    ISO("ISO"),
-    SHUTTER("SHUTTER"),
-    FOCUS("FOCUS"),
-    WB("WB"),
+private enum class ProControlTab(@StringRes val labelRes: Int, val tag: String) {
+    EV(R.string.pro_tab_ev, "ev"),
+    ISO(R.string.pro_tab_iso, "iso"),
+    SHUTTER(R.string.pro_tab_shutter, "shutter"),
+    FOCUS(R.string.pro_tab_focus, "focus"),
+    WB(R.string.pro_tab_wb, "wb"),
 }
 
 @Composable
@@ -208,7 +240,7 @@ fun ProManualControlPanel(
                                 onClick = { selectedTab = tab },
                                 label = {
                                     Text(
-                                        text = tab.title,
+                                        text = stringResource(tab.labelRes),
                                         style = MaterialTheme.typography.labelSmall,
                                     )
                                 },
@@ -216,7 +248,7 @@ fun ProManualControlPanel(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                 ),
-                                modifier = Modifier.testTag("pro_tab_${tab.title.lowercase()}"),
+                                modifier = Modifier.testTag("pro_tab_${tab.tag}"),
                             )
                         }
                     }
@@ -227,7 +259,7 @@ fun ProManualControlPanel(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
-                            contentDescription = "Reset Pro controls to Auto",
+                            contentDescription = stringResource(R.string.cd_reset_pro),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -277,9 +309,10 @@ fun ProManualControlPanel(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            val autoLabel = stringResource(R.string.label_auto)
                             AutoToggleChip(
                                 isAuto = proState.iso == null,
-                                label = proState.iso?.let { "ISO $it" } ?: "AUTO",
+                                label = proState.iso?.let { "ISO $it" } ?: autoLabel,
                                 onClick = {
                                     if (proState.iso == null) onUpdateIso(200.coerceIn(minIso, maxIso))
                                     else onUpdateIso(null)
@@ -323,8 +356,9 @@ fun ProManualControlPanel(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            val autoLabel = stringResource(R.string.label_auto)
                             shutterStopsNs.forEach { ns ->
-                                val label = formatShutterLabel(ns)
+                                val label = formatShutterLabel(ns, autoLabel)
                                 val selected = proState.shutterSpeedNs == ns
                                 FilterChip(
                                     selected = selected,
@@ -395,7 +429,7 @@ fun ProManualControlPanel(
                             modifier = Modifier.padding(end = 6.dp),
                         )
                         Text(
-                            text = "Glyph Tone",
+                            text = stringResource(R.string.label_glyph_tone),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -443,8 +477,8 @@ private fun AutoToggleChip(
     }
 }
 
-private fun formatShutterLabel(ns: Long?): String {
-    if (ns == null) return "AUTO"
+private fun formatShutterLabel(ns: Long?, autoLabel: String): String {
+    if (ns == null) return autoLabel
     if (ns >= 1_000_000_000L) return "${ns / 1_000_000_000L}s"
     val denom = (1_000_000_000L / ns).coerceAtLeast(1L)
     return "1/${denom}s"

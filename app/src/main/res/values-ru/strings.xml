@@ -1,0 +1,154 @@
+<resources>
+    <string name="app_name">Open Camera</string>
+    <string name="permission_camera_title">Требуется доступ к камере</string>
+    <string name="permission_camera_rationale">Open Camera необходим доступ к камере для живого видоискателя, съёмки фото и управления объективами Nothing Phone (4a).</string>
+    <string name="permission_grant_action">Разрешить камеру</string>
+
+    <!-- Modes -->
+    <string name="mode_photo">ФОТО</string>
+    <string name="mode_video">ВИДЕО</string>
+    <string name="mode_pro">ПРО</string>
+    <string name="mode_portrait">50MP</string>
+
+    <!-- Content descriptions -->
+    <string name="cd_shutter">Сделать снимок</string>
+    <string name="cd_record_start">Начать запись видео</string>
+    <string name="cd_record_stop">Остановить запись видео</string>
+    <string name="cd_pause_resume">Пауза или продолжение записи</string>
+    <string name="cd_switch_camera">Переключить камеру</string>
+    <string name="cd_gallery">Открыть последний снимок</string>
+    <string name="cd_settings">Открыть настройки Open Camera</string>
+    <string name="cd_flash">Переключить вспышку и Glyph-подсветку</string>
+    <string name="cd_pro_controls">Открыть ручные настройки Про</string>
+    <string name="cd_hdr">Переключить HDR</string>
+    <string name="cd_grid">Переключить сетку кадрирования</string>
+    <string name="cd_timer">Переключить таймер</string>
+    <string name="cd_glyph_fill">Переключить Glyph-подсветку</string>
+    <string name="cd_level">Переключить уровень горизонта</string>
+    <string name="cd_reset_pro">Сбросить Про-настройки в Авто</string>
+    <string name="cd_close">Закрыть</string>
+    <string name="cd_share_item">Поделиться %1$s</string>
+    <string name="cd_zoom_dial">Открыть круговую шкалу зума</string>
+    <string name="cd_close_zoom_dial">Закрыть круговую шкалу зума</string>
+
+    <!-- Common -->
+    <string name="action_dismiss">Закрыть</string>
+    <string name="label_auto">АВТО</string>
+    <string name="label_glyph_tone">Тон Glyph</string>
+    <string name="label_luma">ЯРКОСТЬ</string>
+    <string name="label_hdr">HDR</string>
+
+    <!-- Pro control tabs -->
+    <string name="pro_tab_ev">EV</string>
+    <string name="pro_tab_iso">ISO</string>
+    <string name="pro_tab_shutter">ВЫДЕРЖКА</string>
+    <string name="pro_tab_focus">ФОКУС</string>
+    <string name="pro_tab_wb">ББ</string>
+
+    <!-- Flash labels -->
+    <string name="flash_off">Выкл</string>
+    <string name="flash_auto">Авто</string>
+    <string name="flash_on">Вкл</string>
+    <string name="flash_torch">Glyph-свет</string>
+
+    <!-- Grid labels -->
+    <string name="grid_none">Выкл</string>
+    <string name="grid_thirds">3x3 Трети</string>
+    <string name="grid_golden">Золотое сеч.</string>
+    <string name="grid_crosshair">Перекрестие</string>
+
+    <!-- Timer labels -->
+    <string name="timer_off">Выкл</string>
+    <string name="timer_3s">3 с</string>
+    <string name="timer_5s">5 с</string>
+    <string name="timer_10s">10 с</string>
+
+    <!-- Color profiles -->
+    <string name="color_standard">Стандарт</string>
+    <string name="color_nothing_true">Nothing True</string>
+    <string name="color_vivid">Яркий</string>
+    <string name="color_mono">Ч/Б Моно</string>
+
+    <!-- Video resolutions -->
+    <string name="video_uhd_4k_30">4K UHD · 30 к/с (OIS)</string>
+    <string name="video_fhd_1080_60">1080p · 60 к/с</string>
+    <string name="video_fhd_1080_30">1080p · 30 к/с</string>
+    <string name="video_hd_720_30">720p · 30 к/с</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Настройки камеры</string>
+    <string name="settings_nothing_badge">Профиль Nothing Phone (4a) активен</string>
+    <string name="settings_nothing_desc">Откалибровано под 50MP GN9 OIS (1x), 50MP JN5 3.5x перископ, 8MP IMX355 120° ультраширик и 32MP фронтальную (%1$s).</string>
+    <string name="settings_nothing_profile_title">Профиль линз и цвета Nothing Phone (4a)</string>
+    <string name="settings_nothing_profile_sub">Включить оптические стопы 0.6x / 1x / 2x / 3.5x / 7x</string>
+    <string name="settings_glyph_title">Подсветка Glyph Fill</string>
+    <string name="settings_glyph_sub">Мягкая рамка тёплого/холодного света для макро и портретов</string>
+    <string name="settings_glyph_temp">Цветовая температура Glyph</string>
+
+    <string name="settings_section_appearance">Оформление Material You</string>
+    <string name="settings_theme_engine">Тема оформления</string>
+    <string name="theme_material_you">Material You (Динамическая)</string>
+    <string name="theme_nothing_obsidian">Nothing Obsidian</string>
+
+    <string name="settings_section_photo">Фото и обработка</string>
+    <string name="settings_aspect_ratio">Соотношение сторон</string>
+    <string name="settings_color_profile">Цветовой профиль</string>
+    <string name="settings_hdr_title">Автооптимизация HDR</string>
+    <string name="settings_hdr_sub">Балансировка светов и теней в несколько кадров</string>
+    <string name="settings_dro_title">DRO (Динамический диапазон)</string>
+    <string name="settings_dro_sub">Сохранение деталей в тенях при высоком контрасте</string>
+    <string name="settings_raw_title">Формат RAW / DNG</string>
+    <string name="settings_raw_supported">Аппаратная поддержка RAW доступна</string>
+    <string name="settings_raw_fallback">Сохраняется как JPEG с высоким битрейтом</string>
+
+    <string name="settings_section_video">Видео и стабилизация</string>
+    <string name="settings_video_quality">Качество видео</string>
+    <string name="settings_stab_title">Стабилизация OIS + EIS</string>
+    <string name="settings_stab_sub">Плавная съёмка с рук в 4K и 1080p</string>
+    <string name="settings_audio_title">Запись звука</string>
+    <string name="settings_audio_sub">Стереозапись с микрофона при съёмке видео</string>
+
+    <string name="settings_section_hud">Интерфейс видоискателя</string>
+    <string name="settings_grid_title">Сетка кадрирования</string>
+    <string name="settings_horizon_title">Уровень горизонта</string>
+    <string name="settings_horizon_sub">Гироскопический уровень наклона в реальном времени</string>
+    <string name="settings_histogram_title">Живая гистограмма</string>
+    <string name="settings_histogram_sub">График распределения яркости кадра</string>
+    <string name="settings_telemetry_title">Строка телеметрии</string>
+    <string name="settings_telemetry_sub">Показывать оптику, ISO, EV и профиль</string>
+
+    <string name="settings_section_shutter">Затвор и управление</string>
+    <string name="settings_timer_title">Таймер</string>
+    <string name="settings_volume_shutter_title">Кнопки громкости как затвор</string>
+    <string name="settings_volume_shutter_sub">Снимок или старт/стоп видео кнопками громкости</string>
+    <string name="settings_shutter_sound_title">Звук затвора</string>
+    <string name="settings_shutter_sound_sub">Звуковое подтверждение съёмки</string>
+
+    <!-- Gallery Screen -->
+    <string name="gallery_title">Недавние снимки</string>
+    <string name="gallery_system_picker">Галерея</string>
+    <string name="gallery_share_chooser">Поделиться</string>
+    <string name="gallery_empty_title">Снимков пока нет</string>
+    <string name="gallery_empty_subtitle">Фото и видео, снятые в Open Camera, появятся здесь.</string>
+
+    <!-- Status banners -->
+    <string name="banner_50mp">Режим высокого разрешения 50MP</string>
+    <string name="banner_pro">Ручной Про-режим Camera2</string>
+    <string name="banner_flash_fmt">Вспышка: %1$s</string>
+    <string name="banner_no_flash">Нет вспышки (используйте Glyph)</string>
+    <string name="banner_ae_af_locked">AE / AF зафиксированы</string>
+    <string name="banner_timer_cancelled">Таймер отменён</string>
+    <string name="banner_saved_fmt">Сохранено: %1$s</string>
+    <string name="banner_video_saved_fmt">Видео сохранено: %1$s</string>
+    <string name="banner_pro_reset">Про-настройки сброшены в Авто</string>
+    <string name="banner_grid_fmt">Сетка: %1$s</string>
+    <string name="banner_timer_fmt">Таймер: %1$s</string>
+    <string name="banner_hdr_on">HDR включён</string>
+    <string name="banner_hdr_off">HDR выключен</string>
+    <string name="banner_dro_on">DRO включён</string>
+    <string name="banner_dro_off">DRO выключен</string>
+    <string name="banner_nothing_on">Профиль Nothing 4a включён</string>
+    <string name="banner_nothing_off">Стандартный профиль Open Camera</string>
+    <string name="banner_glyph_on">Glyph-подсветка включена</string>
+    <string name="banner_glyph_off">Glyph-подсветка выключена</string>
+</resources>

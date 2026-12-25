@@ -54,6 +54,7 @@ import com.example.camera.model.ColorProfile
 import com.example.camera.model.GridOverlay
 import com.example.camera.model.TimerOption
 import com.example.camera.model.VideoResolution
+import com.example.camera.model.labelRes
 import com.example.camera.viewmodel.OpenCameraViewModel
 import com.example.ui.theme.AppThemeStyle
 
@@ -131,27 +132,27 @@ fun SettingsScreen(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Calibrated for 50MP GN9 OIS (1x), 50MP JN5 3.5x Periscope, 8MP IMX355 120° Ultra-Wide, and 32MP Front (${capabilities.deviceDisplayName}).",
+                            text = stringResource(R.string.settings_nothing_desc, capabilities.deviceDisplayName),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         SettingSwitchRow(
-                            title = "Nothing Phone (4a) Lens & Tone Profile",
-                            subtitle = "Enable calibrated 0.6x / 1x / 2x / 3.5x / 7x optical stops",
+                            title = stringResource(R.string.settings_nothing_profile_title),
+                            subtitle = stringResource(R.string.settings_nothing_profile_sub),
                             checked = settings.nothing4aProfileEnabled,
                             onCheckedChange = { viewModel.toggleNothing4aProfile() },
                             testTag = "setting_nothing4a_switch",
                         )
                         SettingSwitchRow(
-                            title = "Glyph Fill Light Assist",
-                            subtitle = "Warm/cool screen ring fill for macro & front portraits",
+                            title = stringResource(R.string.settings_glyph_title),
+                            subtitle = stringResource(R.string.settings_glyph_sub),
                             checked = settings.glyphFillEnabled,
                             onCheckedChange = { viewModel.toggleGlyphFill() },
                             testTag = "setting_glyph_switch",
                         )
                         if (settings.glyphFillEnabled) {
                             Text(
-                                text = "Glyph Color Temperature",
+                                text = stringResource(R.string.settings_glyph_temp),
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.padding(top = 6.dp),
                             )
@@ -167,11 +168,11 @@ fun SettingsScreen(
 
             item {
                 SettingsSectionCard(
-                    title = "Material You Appearance",
+                    title = stringResource(R.string.settings_section_appearance),
                     icon = Icons.Outlined.ColorLens,
                 ) {
                     Text(
-                        text = "Theme Engine",
+                        text = stringResource(R.string.settings_theme_engine),
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(bottom = 6.dp),
                     )
@@ -182,13 +183,13 @@ fun SettingsScreen(
                         FilterChip(
                             selected = settings.themeStyle == AppThemeStyle.MATERIAL_YOU_DYNAMIC,
                             onClick = { viewModel.setThemeStyle(AppThemeStyle.MATERIAL_YOU_DYNAMIC) },
-                            label = { Text("Material You Dynamic") },
+                            label = { Text(stringResource(R.string.theme_material_you)) },
                             modifier = Modifier.testTag("theme_material_you"),
                         )
                         FilterChip(
                             selected = settings.themeStyle == AppThemeStyle.NOTHING_OBSIDIAN,
                             onClick = { viewModel.setThemeStyle(AppThemeStyle.NOTHING_OBSIDIAN) },
-                            label = { Text("Nothing Obsidian") },
+                            label = { Text(stringResource(R.string.theme_nothing_obsidian)) },
                             modifier = Modifier.testTag("theme_nothing_obsidian"),
                         )
                     }
@@ -197,11 +198,11 @@ fun SettingsScreen(
 
             item {
                 SettingsSectionCard(
-                    title = "Photo & Processing",
+                    title = stringResource(R.string.settings_section_photo),
                     icon = Icons.Outlined.CameraAlt,
                 ) {
                     Text(
-                        text = "Aspect Ratio",
+                        text = stringResource(R.string.settings_aspect_ratio),
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(bottom = 6.dp),
                     )
@@ -216,7 +217,7 @@ fun SettingsScreen(
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
                     Text(
-                        text = "Color Profile",
+                        text = stringResource(R.string.settings_color_profile),
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(bottom = 6.dp),
                     )
@@ -228,26 +229,28 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = settings.colorProfile == profile,
                                 onClick = { viewModel.setColorProfile(profile) },
-                                label = { Text(profile.label) },
+                                label = { Text(stringResource(profile.labelRes())) },
                             )
                         }
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
                     SettingSwitchRow(
-                        title = "HDR Auto Optimization",
-                        subtitle = "Multi-frame highlight & shadow balancing",
+                        title = stringResource(R.string.settings_hdr_title),
+                        subtitle = stringResource(R.string.settings_hdr_sub),
                         checked = settings.hdrEnabled,
                         onCheckedChange = { viewModel.toggleHdr() },
                     )
                     SettingSwitchRow(
-                        title = "DRO (Dynamic Range Optimization)",
-                        subtitle = "Preserve shadow detail in high-contrast scenes",
+                        title = stringResource(R.string.settings_dro_title),
+                        subtitle = stringResource(R.string.settings_dro_sub),
                         checked = settings.droEnabled,
                         onCheckedChange = { viewModel.toggleDro() },
                     )
                     SettingSwitchRow(
-                        title = "RAW / DNG Preference",
-                        subtitle = if (capabilities.supportsRawDng) "Hardware RAW sensor supported" else "Saved as high-bitrate JPEG on this sensor",
+                        title = stringResource(R.string.settings_raw_title),
+                        subtitle = stringResource(
+                            if (capabilities.supportsRawDng) R.string.settings_raw_supported else R.string.settings_raw_fallback
+                        ),
                         checked = settings.rawDngEnabled,
                         onCheckedChange = { viewModel.toggleRawDng() },
                     )
@@ -256,11 +259,11 @@ fun SettingsScreen(
 
             item {
                 SettingsSectionCard(
-                    title = "Video & Stabilization",
+                    title = stringResource(R.string.settings_section_video),
                     icon = Icons.Outlined.Videocam,
                 ) {
                     Text(
-                        text = "Video Quality",
+                        text = stringResource(R.string.settings_video_quality),
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(bottom = 6.dp),
                     )
@@ -272,20 +275,20 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = settings.videoResolution == res,
                                 onClick = { viewModel.setVideoResolution(res) },
-                                label = { Text(res.label) },
+                                label = { Text(stringResource(res.labelRes())) },
                             )
                         }
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
                     SettingSwitchRow(
-                        title = "OIS + EIS Video Stabilization",
-                        subtitle = "Keep handheld 4K and 1080p footage steady",
+                        title = stringResource(R.string.settings_stab_title),
+                        subtitle = stringResource(R.string.settings_stab_sub),
                         checked = settings.stabilizationEnabled,
                         onCheckedChange = { viewModel.toggleStabilization() },
                     )
                     SettingSwitchRow(
-                        title = "Record Audio",
-                        subtitle = "Capture stereo microphone audio with video",
+                        title = stringResource(R.string.settings_audio_title),
+                        subtitle = stringResource(R.string.settings_audio_sub),
                         checked = settings.recordAudio,
                         onCheckedChange = { viewModel.toggleRecordAudio() },
                     )
@@ -294,11 +297,11 @@ fun SettingsScreen(
 
             item {
                 SettingsSectionCard(
-                    title = "Open Camera Viewfinder HUD",
+                    title = stringResource(R.string.settings_section_hud),
                     icon = Icons.Outlined.GridOn,
                 ) {
                     Text(
-                        text = "Composition Grid",
+                        text = stringResource(R.string.settings_grid_title),
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(bottom = 6.dp),
                     )
@@ -310,27 +313,27 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = settings.gridOverlay == grid,
                                 onClick = { viewModel.setGridOverlay(grid) },
-                                label = { Text(grid.label) },
+                                label = { Text(stringResource(grid.labelRes())) },
                                 modifier = Modifier.testTag("setting_grid_${grid.name.lowercase()}"),
                             )
                         }
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
                     SettingSwitchRow(
-                        title = "Horizon Level Indicator",
-                        subtitle = "Real-time gyroscope roll spirit level",
+                        title = stringResource(R.string.settings_horizon_title),
+                        subtitle = stringResource(R.string.settings_horizon_sub),
                         checked = settings.showHorizonLevel,
                         onCheckedChange = { viewModel.toggleHorizonLevel() },
                     )
                     SettingSwitchRow(
-                        title = "Live Luma Histogram",
-                        subtitle = "Real-time brightness distribution graph",
+                        title = stringResource(R.string.settings_histogram_title),
+                        subtitle = stringResource(R.string.settings_histogram_sub),
                         checked = settings.showHistogram,
                         onCheckedChange = { viewModel.toggleHistogram() },
                     )
                     SettingSwitchRow(
-                        title = "Sensor Telemetry Strip",
-                        subtitle = "Show lens specs, ISO, EV, and active profile",
+                        title = stringResource(R.string.settings_telemetry_title),
+                        subtitle = stringResource(R.string.settings_telemetry_sub),
                         checked = settings.showTelemetryHud,
                         onCheckedChange = { viewModel.toggleTelemetryHud() },
                     )
@@ -339,11 +342,11 @@ fun SettingsScreen(
 
             item {
                 SettingsSectionCard(
-                    title = "Shutter & Controls",
+                    title = stringResource(R.string.settings_section_shutter),
                     icon = Icons.Outlined.Tune,
                 ) {
                     Text(
-                        text = "Self-Timer",
+                        text = stringResource(R.string.settings_timer_title),
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(bottom = 6.dp),
                     )
@@ -352,21 +355,21 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = settings.timerOption == timer,
                                 onClick = { viewModel.setTimerOption(timer) },
-                                label = { Text(timer.label) },
+                                label = { Text(stringResource(timer.labelRes())) },
                                 modifier = Modifier.testTag("setting_timer_${timer.name.lowercase()}"),
                             )
                         }
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
                     SettingSwitchRow(
-                        title = "Volume Keys Shutter",
-                        subtitle = "Press Volume Up/Down to take photo or toggle video",
+                        title = stringResource(R.string.settings_volume_shutter_title),
+                        subtitle = stringResource(R.string.settings_volume_shutter_sub),
                         checked = settings.volumeKeysShutter,
                         onCheckedChange = { viewModel.toggleVolumeKeysShutter() },
                     )
                     SettingSwitchRow(
-                        title = "Shutter Sound",
-                        subtitle = "Play audible camera shutter feedback",
+                        title = stringResource(R.string.settings_shutter_sound_title),
+                        subtitle = stringResource(R.string.settings_shutter_sound_sub),
                         checked = settings.shutterSoundEnabled,
                         onCheckedChange = { viewModel.toggleShutterSound() },
                     )
