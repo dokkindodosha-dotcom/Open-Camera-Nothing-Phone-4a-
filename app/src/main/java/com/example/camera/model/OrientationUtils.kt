@@ -118,6 +118,17 @@ object OrientationUtils {
     }
 
     /**
+     * Resolves the effective camera/UI rotation honoring the system auto-rotate lock.
+     * When auto-rotate is disabled in system settings, pins rotation to the display rotation
+     * (portrait) so neither icons nor captured orientation rotate unexpectedly.
+     */
+    fun resolveEffectiveRotation(
+        isAutoRotateEnabled: Boolean,
+        sensorRotation: Int,
+        displayRotation: Int,
+    ): Int = if (isAutoRotateEnabled) sensorRotation else displayRotation
+
+    /**
      * Returns true when the given angle is within the level alignment tolerance.
      */
     fun isLevelWithin(rollDegrees: Float, toleranceDeg: Float = 1.2f): Boolean =

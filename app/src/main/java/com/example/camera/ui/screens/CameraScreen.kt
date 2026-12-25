@@ -3,7 +3,10 @@ package com.example.camera.ui.screens
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.OrientationEventListener
 import android.view.Surface
@@ -145,32 +148,61 @@ fun CameraScreen(
     var hasPromptedAudioInVideo by remember { mutableStateOf(false) }
     var isQuickSettingsOpen by remember { mutableStateOf(false) }
 
-    // iPhone Camera-style rotation: UI chrome stays anchored in place while viewfinder overlays,
-    // icons, lens labels, and saved photo/video orientation rotate smoothly to match the phone.
+    // iPhone Camera-style rotation that respects the system auto-rotate lock:
+    // when system auto-rotate is disabled, icons, overlays, and capture rotation stay locked.
+    val displayRotation = hostView.display?.rotation ?: Surface.ROTATION_0
+    var isSystemAutoRotateEnabled by remember {
+        mutableStateOf(isSystemAutoRotateOn(context))
+    }
     var physicalRotation by remember {
-        mutableIntStateOf(hostView.display?.rotation ?: Surface.ROTATION_0)
+        mutableIntStateOf(displayRotation)
     }
     var targetIconAngle by remember { mutableStateOf(0f) }
 
     DisposableEffect(context) {
-        val listener = object : OrientationEventListener(context) {
-            override fun onOrientationChanged(orientation: Int) {
-                val next = OrientationUtils.degreesToSurfaceRotation(orientation, physicalRotation)
-                if (next != physicalRotation) {
-                    physicalRotation = next
-                    viewModel.updateDeviceRotation(next)
-                }
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                isSystemAutoRotateEnabled = isSystemAutoRotateOn(context)
             }
         }
-        if (listener.canDetectOrientation()) {
-            listener.enable()
+        val uri = Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION)
+        runCatching {
+            context.contentResolver.registerContentObserver(uri, false, observer)
         }
-        onDispose { listener.disable() }
+        onDispose {
+            runCatching { context.contentResolver.unregisterContentObserver(observer) }
+        }
     }
 
-    val displayRotation = hostView.display?.rotation ?: Surface.ROTATION_0
-    LaunchedEffect(physicalRotation, displayRotation) {
-        val desired = OrientationUtils.relativeIconRotationDegrees(physicalRotation, displayRotation)
+    DisposableEffect(context, isSystemAutoRotateEnabled, displayRotation) {
+        if (!isSystemAutoRotateEnabled) {
+            physicalRotation = displayRotation
+            viewModel.updateDeviceRotation(displayRotation)
+            onDispose { }
+        } else {
+            val listener = object : OrientationEventListener(context) {
+                override fun onOrientationChanged(orientation: Int) {
+                    val next = OrientationUtils.degreesToSurfaceRotation(orientation, physicalRotation)
+                    if (next != physicalRotation) {
+                        physicalRotation = next
+                        viewModel.updateDeviceRotation(next)
+                    }
+                }
+            }
+            if (listener.canDetectOrientation()) {
+                listener.enable()
+            }
+            onDispose { listener.disable() }
+        }
+    }
+
+    val effectiveRotation = OrientationUtils.resolveEffectiveRotation(
+        isAutoRotateEnabled = isSystemAutoRotateEnabled,
+        sensorRotation = physicalRotation,
+        displayRotation = displayRotation,
+    )
+    LaunchedEffect(effectiveRotation, displayRotation) {
+        val desired = OrientationUtils.relativeIconRotationDegrees(effectiveRotation, displayRotation)
         targetIconAngle = OrientationUtils.shortestRotationTarget(targetIconAngle, desired)
     }
 
@@ -210,7 +242,17 @@ fun CameraScreen(
                     context,
                     Manifest.permission.RECORD_AUDIO,
                 ) == PackageManager.PERMISSION_GRANTED
-                viewModel.updateDeviceRotation(physicalRotation)
+                val autoRotate = isSystemAutoRotateOn(context)
+                isSystemAutoRotateEnabled = autoRotate
+                val syncedRotation = OrientationUtils.resolveEffectiveRotation(
+                    isAutoRotateEnabled = autoRotate,
+                    sensorRotation = physicalRotation,
+                    displayRotation = displayRotation,
+                )
+                if (!autoRotate) {
+                    physicalRotation = displayRotation
+                }
+                viewModel.updateDeviceRotation(syncedRotation)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -294,7 +336,7 @@ fun CameraScreen(
             ) {
                 if (!latestIsRecording) {
                     viewModel.bindCamera(lifecycleOwner, previewView)
-                    viewModel.updateDeviceRotation(physicalRotation)
+                    viewModel.updateDeviceRotation(effectiveRotation)
                 }
             }
 
@@ -816,3 +858,11 @@ private fun CameraPermissionPrompt(
         }
     }
 }
+private fun isSystemAutoRotateOn(context: android.content.Context): Boolean =
+    runCatching {
+        Settings.System.getInt(
+            context.contentResolver,
+            Settings.System.ACCELEROMETER_ROTATION,
+            1,
+        ) == 1
+    }.getOrDefault(true)

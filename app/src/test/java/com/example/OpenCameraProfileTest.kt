@@ -236,5 +236,41 @@ class OpenCameraProfileTest {
         // Seam crossing near 60 deg CW transition from ROTATION_0 to ROTATION_270 preserves world angle
         assertEquals(30f, OrientationUtils.relativeHorizonTilt(-60f, Surface.ROTATION_270, Surface.ROTATION_0), 0.01f)
     }
+
+    @Test
+    fun `orientation utils locks rotation to display when system auto-rotate is off`() {
+        assertEquals(
+            Surface.ROTATION_90,
+            OrientationUtils.resolveEffectiveRotation(
+                isAutoRotateEnabled = true,
+                sensorRotation = Surface.ROTATION_90,
+                displayRotation = Surface.ROTATION_0,
+            ),
+        )
+        assertEquals(
+            Surface.ROTATION_0,
+            OrientationUtils.resolveEffectiveRotation(
+                isAutoRotateEnabled = false,
+                sensorRotation = Surface.ROTATION_90,
+                displayRotation = Surface.ROTATION_0,
+            ),
+        )
+        assertEquals(
+            Surface.ROTATION_0,
+            OrientationUtils.resolveEffectiveRotation(
+                isAutoRotateEnabled = false,
+                sensorRotation = Surface.ROTATION_270,
+                displayRotation = Surface.ROTATION_0,
+            ),
+        )
+        assertEquals(
+            Surface.ROTATION_0,
+            OrientationUtils.resolveEffectiveRotation(
+                isAutoRotateEnabled = false,
+                sensorRotation = Surface.ROTATION_180,
+                displayRotation = Surface.ROTATION_0,
+            ),
+        )
+    }
 }
 
