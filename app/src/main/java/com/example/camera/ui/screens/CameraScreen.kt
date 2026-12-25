@@ -30,8 +30,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.displayCutoutPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,7 +37,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -68,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -143,7 +141,8 @@ fun CameraScreen(
     var hasPromptedAudioInVideo by remember { mutableStateOf(false) }
     var isQuickSettingsOpen by remember { mutableStateOf(false) }
 
-    // Continuous 4-way physical orientation tracking (works even when OS auto-rotate is locked or upside-down)
+    // iPhone Camera-style rotation: UI chrome stays anchored in place while viewfinder overlays,
+    // icons, lens labels, and saved photo/video orientation rotate smoothly to match the phone.
     var physicalRotation by remember {
         mutableIntStateOf(hostView.display?.rotation ?: Surface.ROTATION_0)
     }
@@ -332,7 +331,9 @@ fun CameraScreen(
                 }
             }
 
-            val basePortraitAspect = when {
+            // Keep viewfinder container fixed in portrait coordinates so rotating the phone
+            // physically turns a 3:4 frame into 4:3 (and 9:16 into 16:9), matching iPhone Camera.
+            val previewAspect = when {
                 uiState.captureMode == CaptureMode.VIDEO -> 9f / 16f
                 settings.aspectRatio == AspectRatioOption.RATIO_16_9 -> 9f / 16f
                 else -> 3f / 4f
@@ -342,12 +343,6 @@ fun CameraScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
-                val isLandscape = maxWidth > maxHeight
-                val screenHeight = maxHeight
-                val previewAspect = OrientationUtils.resolvePreviewAspectRatio(
-                    basePortraitRatio = basePortraitAspect,
-                    isLandscapeContainer = isLandscape,
-                )
                 val containerAspect = if (maxHeight > 0.dp) maxWidth / maxHeight else previewAspect
                 val previewSizeModifier = if (containerAspect > previewAspect) {
                     Modifier
@@ -359,7 +354,7 @@ fun CameraScreen(
                         .aspectRatio(previewAspect)
                 }
 
-                // Live camera viewfinder (adapts seamlessly to 4:3, 16:9, portrait, and landscape)
+                // Live camera viewfinder
                 Box(
                     modifier = previewSizeModifier
                         .clip(RoundedCornerShape(20.dp))
@@ -410,11 +405,14 @@ fun CameraScreen(
                     CompositionGridOverlay(gridOverlay = settings.gridOverlay)
                     FocusReticleOverlay(indicator = uiState.focusTapIndicator)
 
+                    // Horizon level rotates with the user's hand to align with the real-world horizon
                     HorizonLevelOverlay(
                         rollDegrees = uiState.rollAngleDegrees,
                         isLevelAligned = uiState.isLevelAligned,
                         visible = settings.showHorizonLevel,
-                        modifier = Modifier.align(Alignment.Center),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .graphicsLayer { rotationZ = animatedIconAngle },
                     )
 
                     GlyphFillBorderOverlay(
@@ -426,18 +424,39 @@ fun CameraScreen(
                         LiveHistogramCard(
                             bins = uiState.histogramBins,
                             modifier = Modifier
-                                .align(if (isLandscape) Alignment.TopEnd else Alignment.BottomEnd)
-                                .padding(if (isLandscape) 14.dp else 12.dp),
+                                .align(Alignment.BottomEnd)
+                                .padding(12.dp)
+                                .graphicsLayer { rotationZ = animatedIconAngle },
                         )
                     }
 
                     CountdownOverlay(
                         secondsRemaining = uiState.countdownRemainingSeconds,
-                        modifier = Modifier.align(Alignment.Center),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .graphicsLayer { rotationZ = animatedIconAngle },
                     )
                 }
+            }
 
-                val quickBarBlock: @Composable () -> Unit = {
+            // Fixed Top Quick Bar (buttons stay anchored while icons rotate upright in place)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent),
+                        )
+                    )
+                    .statusBarsPadding()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
                     CameraQuickBarItems(
                         flashMode = uiState.flashMode,
                         hdrEnabled = settings.hdrEnabled,
@@ -457,396 +476,224 @@ fun CameraScreen(
                     )
                 }
 
-                val zoomAndProBlock: @Composable () -> Unit = {
-                    ZoomIndicatorPill(
-                        zoomRatio = uiState.zoomRatio,
-                        visible = uiState.isZooming && !isZoomDialExpanded,
-                        modifier = Modifier.padding(bottom = 6.dp),
-                    )
+                QuickSettingsPopup(
+                    visible = isQuickSettingsOpen,
+                    uiState = uiState,
+                    settings = settings,
+                    hasAudioPermission = hasAudioPermission,
+                    onRequestAudioPermission = {
+                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                    onSelectFlash = { viewModel.setFlashMode(it) },
+                    onSelectFocus = { viewModel.updateFocusMode(it) },
+                    onStepEv = { delta -> viewModel.updateEv(uiState.proState.evIndex + delta) },
+                    onSelectWhiteBalance = { viewModel.updateWhiteBalance(it) },
+                    onSelectSceneMode = { viewModel.setSceneMode(it) },
+                    onSelectColorProfile = { viewModel.setColorProfile(it) },
+                    onSelectAspectRatio = { viewModel.setAspectRatio(it) },
+                    onSelectVideoResolution = { viewModel.setVideoResolution(it) },
+                    onSelectTimer = { viewModel.setTimerOption(it) },
+                    onSelectBurst = { viewModel.setBurstCount(it) },
+                    onSelectGrid = { viewModel.setGridOverlay(it) },
+                    onToggleHdr = { viewModel.toggleHdr() },
+                    onToggleDro = { viewModel.toggleDro() },
+                    onToggleHorizon = { viewModel.toggleHorizonLevel() },
+                    onToggleHistogram = { viewModel.toggleHistogram() },
+                    onToggleAutoLevel = { viewModel.toggleAutoLevelPhotos() },
+                    onToggleStampDate = { viewModel.toggleStampDateTime() },
+                    onToggleGlyphFill = { viewModel.toggleGlyphFill() },
+                    onToggleRecordAudio = { viewModel.toggleRecordAudio() },
+                    onOpenFullSettings = {
+                        isQuickSettingsOpen = false
+                        onOpenSettings()
+                    },
+                    onDismiss = { isQuickSettingsOpen = false },
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
 
-                    AnimatedVisibility(
-                        visible = isZoomDialExpanded,
-                        enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-                        exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
-                    ) {
-                        ZoomArcDial(
-                            currentZoom = uiState.zoomRatio,
-                            minZoom = uiState.capabilities.minZoom,
-                            maxZoom = uiState.capabilities.maxZoom,
-                            lensStops = uiState.availableLensStops,
-                            onZoomDrag = { nextZoom -> viewModel.onDialZoom(nextZoom) },
-                            onSelectStop = { target -> viewModel.setZoomRatio(target) },
-                            onInteractionStart = { isDialDragging = true },
-                            onInteractionEnd = {
-                                isDialDragging = false
-                                viewModel.onDialInteractionEnded()
-                            },
-                            onClose = {
-                                isDialDragging = false
-                                isZoomDialExpanded = false
-                            },
-                        )
+                if (settings.showTelemetryHud) {
+                    val activeStop = uiState.availableLensStops.minByOrNull {
+                        abs(it.zoomRatio - uiState.zoomRatio)
                     }
-
-                    AnimatedVisibility(
-                        visible = !isZoomDialExpanded,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                    ) {
-                        Nothing4aLensSelectorBar(
-                            lensStops = uiState.availableLensStops,
-                            currentZoom = uiState.zoomRatio,
-                            maxZoom = uiState.capabilities.maxZoom,
-                            onSelectZoom = { viewModel.setZoomRatio(it) },
-                            onOpenDial = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                isZoomDialExpanded = true
-                            },
-                            onDragDial = { dragDelta ->
-                                val next = ZoomSmoother.applyDialDrag(
-                                    currentZoom = latestZoom,
-                                    dragDeltaPx = dragDelta,
-                                    pixelsPerDoubling = lensBarPxPerDoubling,
-                                    minZoom = uiState.capabilities.minZoom,
-                                    maxZoom = uiState.capabilities.maxZoom,
-                                )
-                                viewModel.onDialZoom(next)
-                            },
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    ProManualControlPanel(
-                        visible = uiState.isProPanelExpanded && uiState.captureMode != CaptureMode.VIDEO,
-                        proState = uiState.proState,
-                        capabilities = uiState.capabilities,
-                        glyphFillEnabled = settings.glyphFillEnabled,
-                        glyphWarmth = settings.glyphFillWarmth,
-                        onUpdateEv = { viewModel.updateEv(it) },
-                        onUpdateIso = { viewModel.updateIso(it) },
-                        onUpdateShutter = { viewModel.updateShutterSpeed(it) },
-                        onUpdateFocusMode = { mode, dist -> viewModel.updateFocusMode(mode, dist) },
-                        onUpdateWhiteBalance = { viewModel.updateWhiteBalance(it) },
-                        onSetGlyphWarmth = { viewModel.setGlyphWarmth(it) },
-                        onResetPro = { viewModel.resetProControls() },
-                        modifier = if (isLandscape) Modifier.widthIn(max = 520.dp) else Modifier,
+                    TelemetryHudBanner(
+                        deviceLabel = uiState.capabilities.deviceDisplayName,
+                        activeLensSpec = activeStop?.sensorSpec ?: "50MP GN9 OIS",
+                        aspectLabel = if (uiState.captureMode == CaptureMode.VIDEO) {
+                            settings.videoResolution.shortLabel
+                        } else {
+                            settings.aspectRatio.label
+                        },
+                        hdrActive = settings.hdrEnabled,
+                        colorProfileLabel = settings.colorProfile.shortLabel,
+                        iso = uiState.proState.iso,
+                        evIndex = uiState.proState.evIndex,
+                        evStep = uiState.capabilities.exposureStep,
+                        freeStorageGb = if (settings.showFreeSpace) uiState.freeStorageGb else null,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
 
-                val quickSettingsPopupBlock: @Composable (Modifier) -> Unit = { mod ->
-                    QuickSettingsPopup(
-                        visible = isQuickSettingsOpen,
+                CameraStatusBadge(
+                    uiState = uiState,
+                    iconRotationDeg = animatedIconAngle,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(top = 8.dp),
+                )
+            }
+
+            // Fixed Bottom Control Dock (chrome anchored, icons & lens labels rotate upright)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)),
+                        )
+                    )
+                    .navigationBarsPadding()
+                    .padding(bottom = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ZoomIndicatorPill(
+                    zoomRatio = uiState.zoomRatio,
+                    visible = uiState.isZooming && !isZoomDialExpanded,
+                    modifier = Modifier
+                        .padding(bottom = 6.dp)
+                        .graphicsLayer { rotationZ = animatedIconAngle },
+                )
+
+                AnimatedVisibility(
+                    visible = isZoomDialExpanded,
+                    enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
+                    exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+                ) {
+                    ZoomArcDial(
+                        currentZoom = uiState.zoomRatio,
+                        minZoom = uiState.capabilities.minZoom,
+                        maxZoom = uiState.capabilities.maxZoom,
+                        lensStops = uiState.availableLensStops,
+                        onZoomDrag = { nextZoom -> viewModel.onDialZoom(nextZoom) },
+                        onSelectStop = { target -> viewModel.setZoomRatio(target) },
+                        onInteractionStart = { isDialDragging = true },
+                        onInteractionEnd = {
+                            isDialDragging = false
+                            viewModel.onDialInteractionEnded()
+                        },
+                        onClose = {
+                            isDialDragging = false
+                            isZoomDialExpanded = false
+                        },
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = !isZoomDialExpanded,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
+                    Nothing4aLensSelectorBar(
+                        lensStops = uiState.availableLensStops,
+                        currentZoom = uiState.zoomRatio,
+                        maxZoom = uiState.capabilities.maxZoom,
+                        iconRotationDeg = animatedIconAngle,
+                        onSelectZoom = { viewModel.setZoomRatio(it) },
+                        onOpenDial = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            isZoomDialExpanded = true
+                        },
+                        onDragDial = { dragDelta ->
+                            val next = ZoomSmoother.applyDialDrag(
+                                currentZoom = latestZoom,
+                                dragDeltaPx = dragDelta,
+                                pixelsPerDoubling = lensBarPxPerDoubling,
+                                minZoom = uiState.capabilities.minZoom,
+                                maxZoom = uiState.capabilities.maxZoom,
+                            )
+                            viewModel.onDialZoom(next)
+                        },
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                ProManualControlPanel(
+                    visible = uiState.isProPanelExpanded && uiState.captureMode != CaptureMode.VIDEO,
+                    proState = uiState.proState,
+                    capabilities = uiState.capabilities,
+                    glyphFillEnabled = settings.glyphFillEnabled,
+                    glyphWarmth = settings.glyphFillWarmth,
+                    onUpdateEv = { viewModel.updateEv(it) },
+                    onUpdateIso = { viewModel.updateIso(it) },
+                    onUpdateShutter = { viewModel.updateShutterSpeed(it) },
+                    onUpdateFocusMode = { mode, dist -> viewModel.updateFocusMode(mode, dist) },
+                    onUpdateWhiteBalance = { viewModel.updateWhiteBalance(it) },
+                    onSetGlyphWarmth = { viewModel.setGlyphWarmth(it) },
+                    onResetPro = { viewModel.resetProControls() },
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                CameraCaptureModeStrip(
+                    currentMode = uiState.captureMode,
+                    onSelectMode = { viewModel.setCaptureMode(it) },
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    CameraGalleryButton(
                         uiState = uiState,
-                        settings = settings,
-                        hasAudioPermission = hasAudioPermission,
-                        onRequestAudioPermission = {
-                            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        },
-                        onSelectFlash = { viewModel.setFlashMode(it) },
-                        onSelectFocus = { viewModel.updateFocusMode(it) },
-                        onStepEv = { delta -> viewModel.updateEv(uiState.proState.evIndex + delta) },
-                        onSelectWhiteBalance = { viewModel.updateWhiteBalance(it) },
-                        onSelectSceneMode = { viewModel.setSceneMode(it) },
-                        onSelectColorProfile = { viewModel.setColorProfile(it) },
-                        onSelectAspectRatio = { viewModel.setAspectRatio(it) },
-                        onSelectVideoResolution = { viewModel.setVideoResolution(it) },
-                        onSelectTimer = { viewModel.setTimerOption(it) },
-                        onSelectBurst = { viewModel.setBurstCount(it) },
-                        onSelectGrid = { viewModel.setGridOverlay(it) },
-                        onToggleHdr = { viewModel.toggleHdr() },
-                        onToggleDro = { viewModel.toggleDro() },
-                        onToggleHorizon = { viewModel.toggleHorizonLevel() },
-                        onToggleHistogram = { viewModel.toggleHistogram() },
-                        onToggleAutoLevel = { viewModel.toggleAutoLevelPhotos() },
-                        onToggleStampDate = { viewModel.toggleStampDateTime() },
-                        onToggleGlyphFill = { viewModel.toggleGlyphFill() },
-                        onToggleRecordAudio = { viewModel.toggleRecordAudio() },
-                        onOpenFullSettings = {
-                            isQuickSettingsOpen = false
-                            onOpenSettings()
-                        },
-                        onDismiss = { isQuickSettingsOpen = false },
-                        maxPopupHeight = if (isLandscape) (screenHeight * 0.78f).coerceAtLeast(220.dp) else 460.dp,
-                        modifier = mod,
-                    )
-                }
-
-                val activeStop = uiState.availableLensStops.minByOrNull {
-                    abs(it.zoomRatio - uiState.zoomRatio)
-                }
-
-                if (isLandscape) {
-                    // ---------- ADAPTIVE LANDSCAPE LAYOUT (3-Zone Camera Rails) ----------
-                    // Left quick-action rail
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .fillMaxHeight()
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent),
-                                )
-                            )
-                            .displayCutoutPadding()
-                            .navigationBarsPadding()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 6.dp, vertical = 10.dp)
-                            .testTag("landscape_left_rail"),
-                        verticalArrangement = Arrangement.SpaceEvenly,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        quickBarBlock()
-                    }
-
-                    // Center top telemetry + status pill
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(start = 72.dp, end = 124.dp, top = 8.dp, bottom = 8.dp)
-                            .statusBarsPadding()
-                            .widthIn(max = 560.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        if (settings.showTelemetryHud) {
-                            TelemetryHudBanner(
-                                deviceLabel = uiState.capabilities.deviceDisplayName,
-                                activeLensSpec = activeStop?.sensorSpec ?: "50MP GN9 OIS",
-                                aspectLabel = if (uiState.captureMode == CaptureMode.VIDEO) {
-                                    settings.videoResolution.shortLabel
-                                } else {
-                                    settings.aspectRatio.label
-                                },
-                                hdrActive = settings.hdrEnabled,
-                                colorProfileLabel = settings.colorProfile.shortLabel,
-                                iso = uiState.proState.iso,
-                                evIndex = uiState.proState.evIndex,
-                                evStep = uiState.capabilities.exposureStep,
-                                freeStorageGb = if (settings.showFreeSpace) uiState.freeStorageGb else null,
-                            )
-                        }
-                        CameraStatusBadge(
-                            uiState = uiState,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
-
-                    // Center floating Quick Settings popup
-                    quickSettingsPopupBlock(
-                        Modifier
-                            .align(Alignment.Center)
-                            .padding(start = 72.dp, end = 124.dp)
+                        iconRotationDeg = animatedIconAngle,
+                        onClick = onOpenGallery,
                     )
 
-                    // Center bottom dock (zoom bar / dial + pro panel + mode strip)
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(start = 72.dp, end = 124.dp, top = 8.dp, bottom = 8.dp)
-                            .navigationBarsPadding()
-                            .widthIn(max = 560.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        zoomAndProBlock()
-                        Spacer(modifier = Modifier.height(6.dp))
-                        CameraCaptureModeStrip(
-                            currentMode = uiState.captureMode,
-                            onSelectMode = { viewModel.setCaptureMode(it) },
-                        )
-                    }
-
-                    // Right shutter rail (Switch / Pro Tune + Shutter / Pause + Gallery)
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .fillMaxHeight()
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)),
-                                )
-                            )
-                            .displayCutoutPadding()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                            .width(96.dp)
-                            .testTag("landscape_right_rail"),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            CameraSwitchButton(
+                        if (uiState.isRecording) {
+                            CameraPauseButton(
+                                isPaused = uiState.isRecordingPaused,
                                 iconRotationDeg = animatedIconAngle,
-                                onClick = { viewModel.switchCamera() },
-                            )
-                            if (uiState.captureMode != CaptureMode.VIDEO) {
-                                CameraProTuneButton(
-                                    expanded = uiState.isProPanelExpanded,
-                                    iconRotationDeg = animatedIconAngle,
-                                    onClick = { viewModel.toggleProPanel() },
-                                )
-                            }
-                        }
-
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            if (uiState.isRecording) {
-                                CameraPauseButton(
-                                    isPaused = uiState.isRecordingPaused,
-                                    iconRotationDeg = animatedIconAngle,
-                                    onClick = { viewModel.togglePauseRecording() },
-                                )
-                            }
-                            OpenCameraShutterButton(
-                                captureMode = uiState.captureMode,
-                                isRecording = uiState.isRecording,
-                                isCapturing = uiState.isCapturing,
-                                onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    viewModel.onShutterPressed()
-                                },
+                                onClick = { viewModel.togglePauseRecording() },
                             )
                         }
 
-                        CameraGalleryButton(
-                            uiState = uiState,
+                        OpenCameraShutterButton(
+                            captureMode = uiState.captureMode,
+                            isRecording = uiState.isRecording,
+                            isCapturing = uiState.isCapturing,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                viewModel.onShutterPressed()
+                            },
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (uiState.captureMode != CaptureMode.VIDEO) {
+                            CameraProTuneButton(
+                                expanded = uiState.isProPanelExpanded,
+                                iconRotationDeg = animatedIconAngle,
+                                onClick = { viewModel.toggleProPanel() },
+                            )
+                        }
+
+                        CameraSwitchButton(
                             iconRotationDeg = animatedIconAngle,
-                            onClick = onOpenGallery,
+                            onClick = { viewModel.switchCamera() },
                         )
-                    }
-                } else {
-                    // ---------- PORTRAIT & TALL ADAPTIVE LAYOUT ----------
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.TopCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent),
-                                )
-                            )
-                            .statusBarsPadding()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            quickBarBlock()
-                        }
-
-                        quickSettingsPopupBlock(Modifier.align(Alignment.CenterHorizontally))
-
-                        if (settings.showTelemetryHud) {
-                            TelemetryHudBanner(
-                                deviceLabel = uiState.capabilities.deviceDisplayName,
-                                activeLensSpec = activeStop?.sensorSpec ?: "50MP GN9 OIS",
-                                aspectLabel = if (uiState.captureMode == CaptureMode.VIDEO) {
-                                    settings.videoResolution.shortLabel
-                                } else {
-                                    settings.aspectRatio.label
-                                },
-                                hdrActive = settings.hdrEnabled,
-                                colorProfileLabel = settings.colorProfile.shortLabel,
-                                iso = uiState.proState.iso,
-                                evIndex = uiState.proState.evIndex,
-                                evStep = uiState.capabilities.exposureStep,
-                                freeStorageGb = if (settings.showFreeSpace) uiState.freeStorageGb else null,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                        }
-
-                        CameraStatusBadge(
-                            uiState = uiState,
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .padding(top = 8.dp),
-                        )
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.BottomCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)),
-                                )
-                            )
-                            .navigationBarsPadding()
-                            .padding(bottom = 14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        zoomAndProBlock()
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        CameraCaptureModeStrip(
-                            currentMode = uiState.captureMode,
-                            onSelectMode = { viewModel.setCaptureMode(it) },
-                        )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            CameraGalleryButton(
-                                uiState = uiState,
-                                iconRotationDeg = animatedIconAngle,
-                                onClick = onOpenGallery,
-                            )
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                if (uiState.isRecording) {
-                                    CameraPauseButton(
-                                        isPaused = uiState.isRecordingPaused,
-                                        iconRotationDeg = animatedIconAngle,
-                                        onClick = { viewModel.togglePauseRecording() },
-                                    )
-                                }
-
-                                OpenCameraShutterButton(
-                                    captureMode = uiState.captureMode,
-                                    isRecording = uiState.isRecording,
-                                    isCapturing = uiState.isCapturing,
-                                    onClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        viewModel.onShutterPressed()
-                                    },
-                                )
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                if (uiState.captureMode != CaptureMode.VIDEO) {
-                                    CameraProTuneButton(
-                                        expanded = uiState.isProPanelExpanded,
-                                        iconRotationDeg = animatedIconAngle,
-                                        onClick = { viewModel.toggleProPanel() },
-                                    )
-                                }
-
-                                CameraSwitchButton(
-                                    iconRotationDeg = animatedIconAngle,
-                                    onClick = { viewModel.switchCamera() },
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -866,7 +713,8 @@ fun CameraScreen(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(24.dp),
+                    .padding(24.dp)
+                    .graphicsLayer { rotationZ = animatedIconAngle },
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),

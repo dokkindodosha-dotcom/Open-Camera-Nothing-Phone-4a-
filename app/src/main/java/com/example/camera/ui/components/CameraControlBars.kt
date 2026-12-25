@@ -390,12 +390,13 @@ fun OpenCameraShutterButton(
 fun CameraStatusBadge(
     uiState: CameraUiState,
     modifier: Modifier = Modifier,
+    iconRotationDeg: Float = 0f,
 ) {
     AnimatedVisibility(
         visible = uiState.isRecording || uiState.burstProgressLabel != null || uiState.statusBanner != null,
         enter = fadeIn(),
         exit = fadeOut(),
-        modifier = modifier,
+        modifier = modifier.graphicsLayer { rotationZ = iconRotationDeg },
     ) {
         if (uiState.burstProgressLabel != null) {
             Surface(

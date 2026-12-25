@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.annotation.StringRes
@@ -70,6 +71,7 @@ fun Nothing4aLensSelectorBar(
     modifier: Modifier = Modifier,
     onOpenDial: (() -> Unit)? = null,
     onDragDial: ((Float) -> Unit)? = null,
+    iconRotationDeg: Float = 0f,
 ) {
     val haptics = LocalHapticFeedback.current
     val latestOnOpenDial by rememberUpdatedState(onOpenDial)
@@ -138,6 +140,7 @@ fun Nothing4aLensSelectorBar(
                         } else {
                             Color.White.copy(alpha = 0.85f)
                         },
+                        modifier = Modifier.graphicsLayer { rotationZ = iconRotationDeg },
                     )
                 }
             }
@@ -164,6 +167,7 @@ fun Nothing4aLensSelectorBar(
                         text = if (ultraSelected) "${currentZoom.toInt()}x" else ultraLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
+                        modifier = Modifier.graphicsLayer { rotationZ = iconRotationDeg },
                     )
                 }
             }

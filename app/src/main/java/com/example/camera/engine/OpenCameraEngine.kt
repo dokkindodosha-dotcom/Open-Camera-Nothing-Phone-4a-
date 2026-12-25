@@ -147,11 +147,11 @@ class OpenCameraEngine(private val context: Context) {
             }
             .build()
 
-        currentTargetRotation = resolveDisplayRotation()
+        val displayRotation = resolveDisplayRotation()
 
         val previewBuilder = Preview.Builder()
             .setResolutionSelector(resolutionSelector)
-            .setTargetRotation(currentTargetRotation)
+            .setTargetRotation(displayRotation)
 
         val previewExtender = Camera2Interop.Extender(previewBuilder)
         if (settings.stabilizationEnabled && lensFacing == CameraSelector.LENS_FACING_BACK) {
