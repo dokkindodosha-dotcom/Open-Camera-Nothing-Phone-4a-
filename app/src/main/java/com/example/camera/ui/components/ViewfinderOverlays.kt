@@ -372,6 +372,7 @@ fun TelemetryHudBanner(
     evIndex: Int,
     evStep: Float,
     modifier: Modifier = Modifier,
+    freeStorageGb: Float? = null,
 ) {
     Surface(
         modifier = modifier,
@@ -403,8 +404,14 @@ fun TelemetryHudBanner(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (freeStorageGb != null && freeStorageGb > 0f) {
+                    HudPill(
+                        text = String.format(Locale.US, "%.1f GB", freeStorageGb),
+                        highlight = false,
+                    )
+                }
                 if (hdrActive) {
                     HudPill(text = stringResource(R.string.label_hdr), highlight = true)
                 }

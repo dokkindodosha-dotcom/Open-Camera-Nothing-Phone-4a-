@@ -11,6 +11,7 @@ import android.hardware.camera2.CaptureRequest
 import android.media.MediaActionSound
 import android.net.Uri
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.Range
 import androidx.annotation.OptIn
@@ -31,6 +32,7 @@ import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.FallbackStrategy
+import androidx.camera.video.FileDescriptorOutputOptions
 import androidx.camera.video.MediaStoreOutputOptions
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
@@ -52,8 +54,10 @@ import com.example.camera.model.FocusMode
 import com.example.camera.model.LensStop
 import com.example.camera.model.Nothing4aHardwareProfile
 import com.example.camera.model.ProManualState
+import com.example.camera.model.SceneMode
 import com.example.camera.model.VideoResolution
 import com.example.camera.model.WhiteBalancePreset
+import com.example.data.StorageHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -77,7 +81,9 @@ class OpenCameraEngine(private val context: Context) {
     private var imageCapture: ImageCapture? = null
     private var videoCapture: VideoCapture<Recorder>? = null
     private var imageAnalysis: ImageAnalysis? = null
+    private val ioExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private var activeRecording: Recording? = null
+    private var activeVideoPfd: ParcelFileDescriptor? = null
     private var lastHistogramTimestamp = 0L
 
     @SuppressLint("RestrictedApi")
@@ -179,15 +185,15 @@ class OpenCameraEngine(private val context: Context) {
                     ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
                 }
 
+                val resolvedQuality = when (captureMode) {
+                    CaptureMode.HIRES_50MP, CaptureMode.PRO -> maxOf(settings.jpegQuality, 95)
+                    else -> settings.jpegQuality
+                }.coerceIn(60, 100)
+
                 val icBuilder = ImageCapture.Builder()
                     .setCaptureMode(captureQuality)
                     .setResolutionSelector(resolutionSelector)
-                    .setJpegQuality(
-                        when (captureMode) {
-                            CaptureMode.HIRES_50MP, CaptureMode.PRO -> 98
-                            else -> 95
-                        }
-                    )
+                    .setJpegQuality(resolvedQuality)
 
                 val ic = icBuilder.build()
                 applyFlashMode(ic, flashMode)
@@ -423,7 +429,18 @@ class OpenCameraEngine(private val context: Context) {
             }
             optionsBuilder.setCaptureRequestOption(CaptureRequest.CONTROL_EFFECT_MODE, effectMode)
 
-            if (settings.hdrEnabled && !manualExposureActive && proState.whiteBalance == WhiteBalancePreset.AUTO) {
+            if (settings.sceneMode != SceneMode.AUTO && !manualExposureActive) {
+                val scene = when (settings.sceneMode) {
+                    SceneMode.NIGHT -> CaptureRequest.CONTROL_SCENE_MODE_NIGHT
+                    SceneMode.ACTION -> CaptureRequest.CONTROL_SCENE_MODE_ACTION
+                    SceneMode.PORTRAIT -> CaptureRequest.CONTROL_SCENE_MODE_PORTRAIT
+                    SceneMode.LANDSCAPE -> CaptureRequest.CONTROL_SCENE_MODE_LANDSCAPE
+                    SceneMode.SUNSET -> CaptureRequest.CONTROL_SCENE_MODE_SUNSET
+                    SceneMode.PARTY -> CaptureRequest.CONTROL_SCENE_MODE_PARTY
+                    SceneMode.AUTO -> CaptureRequest.CONTROL_SCENE_MODE_DISABLED
+                }
+                optionsBuilder.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, scene)
+            } else if (settings.hdrEnabled && !manualExposureActive && proState.whiteBalance == WhiteBalancePreset.AUTO) {
                 optionsBuilder.setCaptureRequestOption(
                     CaptureRequest.CONTROL_SCENE_MODE,
                     CaptureRequest.CONTROL_SCENE_MODE_HDR,
@@ -499,6 +516,8 @@ class OpenCameraEngine(private val context: Context) {
     fun capturePhoto(
         settings: CameraSettingsState,
         metadataSummary: String,
+        rollDegrees: Float = 0f,
+        isFrontCamera: Boolean = false,
         onCaptured: (CapturedMediaItem) -> Unit,
         onError: (String) -> Unit,
     ) {
@@ -511,40 +530,69 @@ class OpenCameraEngine(private val context: Context) {
             runCatching { mediaActionSound.play(MediaActionSound.SHUTTER_CLICK) }
         }
 
-        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val displayName = "IMG_OC4A_$timestamp"
-        val contentValues = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/OpenCamera")
-            }
+        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+        val prefix = StorageHelper.sanitizeFilePrefix(settings.filenamePrefix)
+        val displayName = "IMG_${prefix}_$timestamp"
+        val fileName = "$displayName.jpg"
+
+        val safUri = settings.saveFolderUri?.let { tree ->
+            StorageHelper.createSafDocument(appContext, tree, "image/jpeg", fileName)
+        }
+        val safStream = safUri?.let { uri ->
+            runCatching { appContext.contentResolver.openOutputStream(uri) }.getOrNull()
         }
 
-        val outputOptions = ImageCapture.OutputFileOptions.Builder(
-            appContext.contentResolver,
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            contentValues,
-        ).build()
+        val outputOptions = if (safUri != null && safStream != null) {
+            ImageCapture.OutputFileOptions.Builder(safStream).build()
+        } else {
+            val subfolder = StorageHelper.sanitizeFolderName(settings.saveSubfolder)
+            val contentValues = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/$subfolder")
+                }
+            }
+            ImageCapture.OutputFileOptions.Builder(
+                appContext.contentResolver,
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                contentValues,
+            ).build()
+        }
 
         ic.takePicture(
             outputOptions,
             mainExecutor,
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                    val savedUri = outputFileResults.savedUri ?: Uri.EMPTY
-                    onCaptured(
-                        CapturedMediaItem(
-                            uri = savedUri,
-                            isVideo = false,
-                            displayName = "$displayName.jpg",
-                            timestampMillis = System.currentTimeMillis(),
-                            metadataSummary = metadataSummary,
-                        )
-                    )
+                    runCatching { safStream?.close() }
+                    val savedUri = safUri ?: outputFileResults.savedUri ?: Uri.EMPTY
+                    ioExecutor.execute {
+                        if (savedUri != Uri.EMPTY) {
+                            StorageHelper.processPhotoPostCapture(
+                                context = appContext,
+                                uri = savedUri,
+                                settings = settings,
+                                rollDegrees = rollDegrees,
+                                isFrontCamera = isFrontCamera,
+                            )
+                        }
+                        mainExecutor.execute {
+                            onCaptured(
+                                CapturedMediaItem(
+                                    uri = savedUri,
+                                    isVideo = false,
+                                    displayName = fileName,
+                                    timestampMillis = System.currentTimeMillis(),
+                                    metadataSummary = metadataSummary,
+                                )
+                            )
+                        }
+                    }
                 }
 
                 override fun onError(exception: ImageCaptureException) {
+                    runCatching { safStream?.close() }
                     onError("Capture failed: ${exception.localizedMessage ?: "Unknown error"}")
                 }
             },
@@ -568,23 +616,39 @@ class OpenCameraEngine(private val context: Context) {
         }
 
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val displayName = "VID_OC4A_$timestamp"
-        val contentValues = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-            put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/OpenCamera")
-            }
+        val prefix = StorageHelper.sanitizeFilePrefix(settings.filenamePrefix)
+        val displayName = "VID_${prefix}_$timestamp"
+        val fileName = "$displayName.mp4"
+
+        val safUri = settings.saveFolderUri?.let { tree ->
+            StorageHelper.createSafDocument(appContext, tree, "video/mp4", fileName)
+        }
+        val pfd = safUri?.let { uri ->
+            runCatching { appContext.contentResolver.openFileDescriptor(uri, "rw") }.getOrNull()
         }
 
-        val mediaStoreOutput = MediaStoreOutputOptions.Builder(
-            appContext.contentResolver,
-            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-        )
-            .setContentValues(contentValues)
-            .build()
+        var pendingRecording = if (safUri != null && pfd != null) {
+            activeVideoPfd = pfd
+            val fdOutput = FileDescriptorOutputOptions.Builder(pfd).build()
+            vc.output.prepareRecording(appContext, fdOutput)
+        } else {
+            val subfolder = StorageHelper.sanitizeFolderName(settings.saveSubfolder)
+            val contentValues = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/$subfolder")
+                }
+            }
+            val mediaStoreOutput = MediaStoreOutputOptions.Builder(
+                appContext.contentResolver,
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            )
+                .setContentValues(contentValues)
+                .build()
+            vc.output.prepareRecording(appContext, mediaStoreOutput)
+        }
 
-        var pendingRecording = vc.output.prepareRecording(appContext, mediaStoreOutput)
         val hasAudioPermission = ContextCompat.checkSelfPermission(
             appContext,
             Manifest.permission.RECORD_AUDIO,
@@ -593,6 +657,7 @@ class OpenCameraEngine(private val context: Context) {
             pendingRecording = pendingRecording.withAudioEnabled()
         }
 
+        val recordedUriOverride = if (pfd != null) safUri else null
         activeRecording = pendingRecording.start(mainExecutor) { event ->
             when (event) {
                 is VideoRecordEvent.Start -> onStarted()
@@ -600,15 +665,18 @@ class OpenCameraEngine(private val context: Context) {
                     if (settings.shutterSoundEnabled) {
                         runCatching { mediaActionSound.play(MediaActionSound.STOP_VIDEO_RECORDING) }
                     }
+                    runCatching { activeVideoPfd?.close() }
+                    activeVideoPfd = null
                     activeRecording = null
                     if (event.hasError()) {
                         onError("Video error (${event.error}): ${event.cause?.localizedMessage ?: "Recording failed"}")
                     } else {
+                        val finalUri = recordedUriOverride ?: event.outputResults.outputUri
                         onFinalized(
                             CapturedMediaItem(
-                                uri = event.outputResults.outputUri,
+                                uri = finalUri,
                                 isVideo = true,
-                                displayName = "$displayName.mp4",
+                                displayName = fileName,
                                 timestampMillis = System.currentTimeMillis(),
                                 metadataSummary = settings.videoResolution.shortLabel,
                             )
@@ -699,7 +767,10 @@ class OpenCameraEngine(private val context: Context) {
 
     fun release() {
         runCatching { activeRecording?.stop() }
+        runCatching { activeVideoPfd?.close() }
+        activeVideoPfd = null
         runCatching { mediaActionSound.release() }
         runCatching { analysisExecutor.shutdown() }
+        runCatching { ioExecutor.shutdown() }
     }
 }

@@ -91,8 +91,7 @@ class MainActivity : ComponentActivity() {
             (event?.repeatCount ?: 0) == 0 &&
             viewModel.settingsState.value.volumeKeysShutter
         ) {
-            viewModel.onShutterPressed()
-            return true
+            return viewModel.handleVolumeKey(isVolumeUp = keyCode == KeyEvent.KEYCODE_VOLUME_UP)
         }
         return super.onKeyDown(keyCode, event)
     }

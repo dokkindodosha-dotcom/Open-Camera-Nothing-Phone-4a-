@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ApplicationProvider
 import com.example.camera.model.CameraCapabilities
 import com.example.camera.model.CameraSettingsState
@@ -21,6 +23,7 @@ import com.example.camera.model.ProManualState
 import com.example.camera.model.TimerOption
 import com.example.camera.ui.components.Nothing4aLensSelectorBar
 import com.example.camera.ui.components.ProManualControlPanel
+import com.example.camera.ui.components.StorageSettingsCard
 import com.example.camera.ui.components.ZoomArcDial
 import com.example.camera.ui.screens.GalleryPreviewScreen
 import com.example.camera.ui.screens.SettingsScreen
@@ -279,8 +282,9 @@ class OpenCameraRobolectricTest {
     }
 
     @Test
-    fun `tapping already active lens stop opens zoom arc dial`() {
+    fun `zoom arc dial opens only on horizontal slide and not on active lens tap`() {
         var dialOpened = false
+        var dragCalls = 0
         composeTestRule.setContent {
             OpenCameraTheme(themeStyle = AppThemeStyle.MATERIAL_YOU_DYNAMIC) {
                 Nothing4aLensSelectorBar(
@@ -289,12 +293,42 @@ class OpenCameraRobolectricTest {
                     maxZoom = 70.0f,
                     onSelectZoom = {},
                     onOpenDial = { dialOpened = true },
+                    onDragDial = { dragCalls++ },
                 )
             }
         }
         composeTestRule.waitForIdle()
+        // Tapping active stop should NOT open the semi-circle dial
         composeTestRule.onNodeWithTag("lens_stop_1x").performClick()
         composeTestRule.waitForIdle()
+        assertFalse(dialOpened)
+
+        // Sliding horizontally along lens bar opens and scrubs the dial
+        composeTestRule.onNodeWithTag("lens_stop_2x").performTouchInput { swipeLeft() }
+        composeTestRule.waitForIdle()
         assertTrue(dialOpened)
+        assertTrue(dragCalls > 0)
+    }
+
+    @Test
+    fun `storage settings card exposes folder picker and saves naming`() {
+        var savedFolder = ""
+        var savedPrefix = ""
+        composeTestRule.setContent {
+            OpenCameraTheme(themeStyle = AppThemeStyle.NOTHING_OBSIDIAN) {
+                StorageSettingsCard(
+                    settings = CameraSettingsState(saveSubfolder = "OpenCamera", filenamePrefix = "OC4A"),
+                    onSetSaveFolderUri = {},
+                    onSetSubfolder = { savedFolder = it },
+                    onSetPrefix = { savedPrefix = it },
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("setting_choose_folder_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("setting_save_naming_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("OpenCamera", savedFolder)
+        assertEquals("OC4A", savedPrefix)
     }
 }

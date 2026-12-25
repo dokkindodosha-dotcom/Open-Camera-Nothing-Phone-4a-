@@ -122,11 +122,7 @@ fun Nothing4aLensSelectorBar(
                         )
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            if (isSelected && onOpenDial != null) {
-                                onOpenDial()
-                            } else {
-                                onSelectZoom(stop.zoomRatio)
-                            }
+                            onSelectZoom(stop.zoomRatio)
                         }
                         .padding(horizontal = 11.dp, vertical = 7.dp)
                         .testTag("lens_stop_${stop.displayLabel}"),
@@ -158,11 +154,7 @@ fun Nothing4aLensSelectorBar(
                         )
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            if (ultraSelected && onOpenDial != null) {
-                                onOpenDial()
-                            } else {
-                                onSelectZoom(ultraTarget)
-                            }
+                            onSelectZoom(ultraTarget)
                         }
                         .padding(horizontal = 10.dp, vertical = 7.dp)
                         .testTag("lens_stop_ultra"),

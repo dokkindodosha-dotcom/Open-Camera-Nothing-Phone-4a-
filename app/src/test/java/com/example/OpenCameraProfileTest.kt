@@ -1,7 +1,9 @@
 package com.example
 
+import com.example.camera.model.CameraSettingsState
 import com.example.camera.model.Nothing4aHardwareProfile
 import com.example.camera.model.ZoomSmoother
+import com.example.data.StorageHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -133,5 +135,25 @@ class OpenCameraProfileTest {
         assertTrue(majorLabels.contains("3.5x"))
         assertTrue(majorLabels.contains("70x"))
         assertTrue(ticks.any { !it.isMajor })
+    }
+
+    @Test
+    fun `storage helper sanitizes folder names and file prefixes safely`() {
+        assertEquals("MyTrip_2026", StorageHelper.sanitizeFolderName("  MyTrip_2026/../<>  "))
+        assertEquals("OpenCamera", StorageHelper.sanitizeFolderName("///...  "))
+        assertEquals("NOTHING_4A", StorageHelper.sanitizeFilePrefix("NOTHING_4A!@#"))
+        assertEquals("OC4A", StorageHelper.sanitizeFilePrefix("   "))
+    }
+
+    @Test
+    fun `storage helper detects when post-capture photo processing is needed`() {
+        val defaults = CameraSettingsState(mirrorFrontPhoto = false)
+        assertFalse(StorageHelper.needsPhotoPostProcessing(defaults, rollDegrees = 0.2f, isFrontCamera = false))
+        assertTrue(StorageHelper.needsPhotoPostProcessing(defaults.copy(stampDateTime = true), 0f, false))
+        assertTrue(StorageHelper.needsPhotoPostProcessing(defaults.copy(stampCustomText = "4a"), 0f, false))
+        assertTrue(StorageHelper.needsPhotoPostProcessing(defaults.copy(autoLevelPhotos = true), rollDegrees = 3.5f, false))
+        assertFalse(StorageHelper.needsPhotoPostProcessing(defaults.copy(autoLevelPhotos = true), rollDegrees = 0.3f, false))
+        assertTrue(StorageHelper.needsPhotoPostProcessing(defaults.copy(mirrorFrontPhoto = true), 0f, isFrontCamera = true))
+        assertTrue(StorageHelper.needsPhotoPostProcessing(defaults.copy(jpegQuality = 80), 0f, false))
     }
 }

@@ -151,4 +151,79 @@
     <string name="banner_nothing_off">Generic Open Camera Profile</string>
     <string name="banner_glyph_on">Glyph Fill Light Active</string>
     <string name="banner_glyph_off">Glyph Fill Off</string>
+    <string name="banner_burst_cancelled">Burst cancelled</string>
+    <string name="banner_max_duration_reached">Max video duration reached</string>
+    <string name="banner_folder_fmt">Save folder: %1$s</string>
+    <string name="banner_settings_reset">Settings reset to defaults</string>
+
+    <!-- Scene modes -->
+    <string name="scene_auto">Auto</string>
+    <string name="scene_night">Night</string>
+    <string name="scene_action">Action</string>
+    <string name="scene_portrait">Portrait</string>
+    <string name="scene_landscape">Landscape</string>
+    <string name="scene_sunset">Sunset</string>
+    <string name="scene_party">Party</string>
+
+    <!-- Burst mode -->
+    <string name="burst_off">Off</string>
+    <string name="burst_2x">2x</string>
+    <string name="burst_3x">3x</string>
+    <string name="burst_5x">5x</string>
+    <string name="burst_10x">10x</string>
+    <string name="burst_20x">20x</string>
+
+    <!-- Max video duration -->
+    <string name="max_dur_unlimited">Unlimited</string>
+    <string name="max_dur_15s">15s</string>
+    <string name="max_dur_30s">30s</string>
+    <string name="max_dur_1m">1m</string>
+    <string name="max_dur_5m">5m</string>
+    <string name="max_dur_10m">10m</string>
+
+    <!-- Volume key actions -->
+    <string name="vol_action_shutter">Shutter</string>
+    <string name="vol_action_zoom">Zoom</string>
+    <string name="vol_action_focus">Focus</string>
+    <string name="vol_action_ev">EV</string>
+
+    <!-- Additional Open Camera Settings -->
+    <string name="settings_section_storage">Save Location &amp; File Naming</string>
+    <string name="settings_save_folder_title">Save Folder</string>
+    <string name="settings_save_folder_default">Default: DCIM / Movies (%1$s)</string>
+    <string name="settings_choose_folder">Choose Folder</string>
+    <string name="settings_reset_folder">Reset Folder</string>
+    <string name="settings_subfolder_title">Subfolder Name</string>
+    <string name="settings_prefix_title">Filename Prefix</string>
+    <string name="settings_scene_mode">Scene Mode</string>
+    <string name="settings_jpeg_quality">JPEG Quality: %1$d%%</string>
+    <string name="settings_auto_level_title">Auto-Level Photos</string>
+    <string name="settings_auto_level_sub">Automatically straighten images using horizon sensor</string>
+    <string name="settings_mirror_selfie_title">Mirror Front Camera</string>
+    <string name="settings_mirror_selfie_sub">Flip saved selfies to match the live preview</string>
+    <string name="settings_stamp_datetime_title">Date &amp; Time Stamp</string>
+    <string name="settings_stamp_datetime_sub">Burn date and time directly into saved photos</string>
+    <string name="settings_stamp_text_title">Custom Photo Stamp</string>
+    <string name="settings_stamp_text_hint">Optional watermark text (e.g. Nothing Phone 4a)</string>
+    <string name="settings_max_duration">Max Video Duration</string>
+    <string name="settings_section_burst">Timer &amp; Burst Mode</string>
+    <string name="settings_burst_count">Photo Burst Count</string>
+    <string name="settings_burst_interval">Burst Interval</string>
+    <string name="settings_timer_beep_title">Timer Countdown Beep</string>
+    <string name="settings_timer_beep_sub">Play beep during final 3 seconds</string>
+    <string name="settings_free_space_title">Show Free Storage</string>
+    <string name="settings_free_space_sub">Display available GB in telemetry bar</string>
+    <string name="settings_max_brightness_title">Force Max Brightness</string>
+    <string name="settings_max_brightness_sub">Boost screen brightness while framing shots</string>
+    <string name="settings_touch_capture_title">Touch to Capture</string>
+    <string name="settings_touch_capture_sub">Tap viewfinder to focus and shoot immediately</string>
+    <string name="settings_screen_flash_title">Front Screen Flash</string>
+    <string name="settings_screen_flash_sub">Briefly light screen white for low-light selfies</string>
+    <string name="settings_volume_action">Volume Keys Action</string>
+    <string name="settings_reset_all">Reset All Settings</string>
+    <string name="settings_reset_all_title">Reset Open Camera?</string>
+    <string name="settings_reset_all_msg">Restore all camera preferences, folder, and controls to defaults.</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
 </resources>

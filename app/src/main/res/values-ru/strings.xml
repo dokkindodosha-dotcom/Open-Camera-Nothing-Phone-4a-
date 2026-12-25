@@ -151,4 +151,79 @@
     <string name="banner_nothing_off">Стандартный профиль Open Camera</string>
     <string name="banner_glyph_on">Glyph-подсветка включена</string>
     <string name="banner_glyph_off">Glyph-подсветка выключена</string>
+    <string name="banner_burst_cancelled">Серийная съёмка отменена</string>
+    <string name="banner_max_duration_reached">Достигнут лимит длительности видео</string>
+    <string name="banner_folder_fmt">Папка сохранения: %1$s</string>
+    <string name="banner_settings_reset">Настройки сброшены по умолчанию</string>
+
+    <!-- Scene modes -->
+    <string name="scene_auto">Авто</string>
+    <string name="scene_night">Ночь</string>
+    <string name="scene_action">Движение</string>
+    <string name="scene_portrait">Портрет</string>
+    <string name="scene_landscape">Пейзаж</string>
+    <string name="scene_sunset">Закат</string>
+    <string name="scene_party">Вечеринка</string>
+
+    <!-- Burst mode -->
+    <string name="burst_off">Выкл</string>
+    <string name="burst_2x">2x</string>
+    <string name="burst_3x">3x</string>
+    <string name="burst_5x">5x</string>
+    <string name="burst_10x">10x</string>
+    <string name="burst_20x">20x</string>
+
+    <!-- Max video duration -->
+    <string name="max_dur_unlimited">Без лимита</string>
+    <string name="max_dur_15s">15 с</string>
+    <string name="max_dur_30s">30 с</string>
+    <string name="max_dur_1m">1 мин</string>
+    <string name="max_dur_5m">5 мин</string>
+    <string name="max_dur_10m">10 мин</string>
+
+    <!-- Volume key actions -->
+    <string name="vol_action_shutter">Затвор</string>
+    <string name="vol_action_zoom">Зум</string>
+    <string name="vol_action_focus">Фокус</string>
+    <string name="vol_action_ev">EV</string>
+
+    <!-- Additional Open Camera Settings -->
+    <string name="settings_section_storage">Папка сохранения и имена файлов</string>
+    <string name="settings_save_folder_title">Папка для фото и видео</string>
+    <string name="settings_save_folder_default">По умолчанию: DCIM / Movies (%1$s)</string>
+    <string name="settings_choose_folder">Выбрать папку</string>
+    <string name="settings_reset_folder">Сбросить папку</string>
+    <string name="settings_subfolder_title">Имя подпапки</string>
+    <string name="settings_prefix_title">Префикс файлов</string>
+    <string name="settings_scene_mode">Сюжетный режим</string>
+    <string name="settings_jpeg_quality">Качество JPEG: %1$d%%</string>
+    <string name="settings_auto_level_title">Автовыравнивание горизонта</string>
+    <string name="settings_auto_level_sub">Выравнивать фото по датчику наклона</string>
+    <string name="settings_mirror_selfie_title">Зеркалить фронтальную камеру</string>
+    <string name="settings_mirror_selfie_sub">Сохранять селфи так же, как в видоискателе</string>
+    <string name="settings_stamp_datetime_title">Штамп даты и времени</string>
+    <string name="settings_stamp_datetime_sub">Наносить дату и время прямо на снимок</string>
+    <string name="settings_stamp_text_title">Свой текст на фото</string>
+    <string name="settings_stamp_text_hint">Текст водяного знака (напр. Nothing Phone 4a)</string>
+    <string name="settings_max_duration">Макс. длительность видео</string>
+    <string name="settings_section_burst">Таймер и серийная съёмка</string>
+    <string name="settings_burst_count">Серия снимков</string>
+    <string name="settings_burst_interval">Интервал серии</string>
+    <string name="settings_timer_beep_title">Сигнал таймера</string>
+    <string name="settings_timer_beep_sub">Звук за 3 секунды до спуска затвора</string>
+    <string name="settings_free_space_title">Свободное место</string>
+    <string name="settings_free_space_sub">Показывать свободные ГБ в строке телеметрии</string>
+    <string name="settings_max_brightness_title">Макс. яркость экрана</string>
+    <string name="settings_max_brightness_sub">Максимальная яркость во время съёмки</string>
+    <string name="settings_touch_capture_title">Съёмка по касанию</string>
+    <string name="settings_touch_capture_sub">Нажатие на экран фокусирует и сразу снимает</string>
+    <string name="settings_screen_flash_title">Вспышка экраном для селфи</string>
+    <string name="settings_screen_flash_sub">Короткая белая подсветка экрана в темноте</string>
+    <string name="settings_volume_action">Действие кнопок громкости</string>
+    <string name="settings_reset_all">Сбросить все настройки</string>
+    <string name="settings_reset_all_title">Сбросить Open Camera?</string>
+    <string name="settings_reset_all_msg">Вернуть все параметры камеры, папку и режимы по умолчанию.</string>
+    <string name="action_reset">Сбросить</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_save">Сохранить</string>
 </resources>

@@ -68,6 +68,49 @@ enum class ColorProfile(val label: String, val shortLabel: String) {
     MONOCHROME("B&W Mono", "MONO"),
 }
 
+enum class SceneMode(val label: String) {
+    AUTO("Auto"),
+    NIGHT("Night"),
+    ACTION("Action"),
+    PORTRAIT("Portrait"),
+    LANDSCAPE("Landscape"),
+    SUNSET("Sunset"),
+    PARTY("Party"),
+}
+
+enum class BurstCount(val count: Int, val label: String) {
+    OFF(1, "Off"),
+    TWO(2, "2x"),
+    THREE(3, "3x"),
+    FIVE(5, "5x"),
+    TEN(10, "10x"),
+    TWENTY(20, "20x"),
+}
+
+enum class BurstInterval(val delayMs: Long, val label: String) {
+    INSTANT(0L, "0s"),
+    ONE_SEC(1_000L, "1s"),
+    TWO_SEC(2_000L, "2s"),
+    FIVE_SEC(5_000L, "5s"),
+    TEN_SEC(10_000L, "10s"),
+}
+
+enum class MaxVideoDuration(val seconds: Long, val label: String) {
+    UNLIMITED(0L, "Unlimited"),
+    SEC_15(15L, "15s"),
+    SEC_30(30L, "30s"),
+    MIN_1(60L, "1m"),
+    MIN_5(300L, "5m"),
+    MIN_10(600L, "10m"),
+}
+
+enum class VolumeKeyAction(val label: String) {
+    SHUTTER("Take Photo / Video"),
+    ZOOM("Zoom In / Out"),
+    FOCUS("Trigger Focus"),
+    EXPOSURE("Adjust EV"),
+}
+
 data class LensStop(
     val zoomRatio: Float,
     val displayLabel: String,
@@ -130,19 +173,37 @@ data class CameraSettingsState(
     val showHorizonLevel: Boolean = true,
     val showHistogram: Boolean = true,
     val showTelemetryHud: Boolean = true,
+    val showFreeSpace: Boolean = true,
     val timerOption: TimerOption = TimerOption.OFF,
+    val timerBeep: Boolean = true,
+    val burstCount: BurstCount = BurstCount.OFF,
+    val burstInterval: BurstInterval = BurstInterval.INSTANT,
     val hdrEnabled: Boolean = true,
     val droEnabled: Boolean = false,
     val rawDngEnabled: Boolean = false,
+    val sceneMode: SceneMode = SceneMode.AUTO,
+    val jpegQuality: Int = 95,
+    val autoLevelPhotos: Boolean = false,
+    val mirrorFrontPhoto: Boolean = true,
+    val stampDateTime: Boolean = false,
+    val stampCustomText: String = "",
     val aspectRatio: AspectRatioOption = AspectRatioOption.RATIO_4_3,
     val videoResolution: VideoResolution = VideoResolution.UHD_4K_30,
+    val maxVideoDuration: MaxVideoDuration = MaxVideoDuration.UNLIMITED,
     val stabilizationEnabled: Boolean = true,
     val recordAudio: Boolean = true,
     val volumeKeysShutter: Boolean = true,
+    val volumeKeyAction: VolumeKeyAction = VolumeKeyAction.SHUTTER,
+    val touchToCapture: Boolean = false,
+    val screenFlashFront: Boolean = true,
+    val maxScreenBrightness: Boolean = false,
     val shutterSoundEnabled: Boolean = false,
     val colorProfile: ColorProfile = ColorProfile.NOTHING_TRUE,
     val glyphFillEnabled: Boolean = false,
     val glyphFillWarmth: Float = 0.5f,
+    val saveFolderUri: String? = null,
+    val saveSubfolder: String = "OpenCamera",
+    val filenamePrefix: String = "OC4A",
 )
 
 data class CapturedMediaItem(
@@ -185,6 +246,9 @@ data class CameraUiState(
     val aeLocked: Boolean = false,
     val lastCapturedItem: CapturedMediaItem? = null,
     val recentItems: List<CapturedMediaItem> = emptyList(),
+    val burstProgressLabel: String? = null,
+    val freeStorageGb: Float? = null,
+    val screenFlashActive: Boolean = false,
     val statusBanner: String? = null,
     val errorMessage: String? = null,
 )

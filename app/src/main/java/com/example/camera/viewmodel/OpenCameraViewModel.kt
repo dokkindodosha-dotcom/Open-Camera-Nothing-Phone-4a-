@@ -1,15 +1,19 @@
 package com.example.camera.viewmodel
 
 import android.app.Application
+import android.media.AudioManager
+import android.media.ToneGenerator
+import androidx.annotation.StringRes
 import androidx.camera.core.CameraSelector
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.viewModelScope
-import androidx.annotation.StringRes
 import com.example.R
 import com.example.camera.engine.OpenCameraEngine
 import com.example.camera.model.AspectRatioOption
+import com.example.camera.model.BurstCount
+import com.example.camera.model.BurstInterval
 import com.example.camera.model.CameraSettingsState
 import com.example.camera.model.CameraUiState
 import com.example.camera.model.CaptureMode
@@ -18,14 +22,19 @@ import com.example.camera.model.FlashMode
 import com.example.camera.model.FocusMode
 import com.example.camera.model.FocusTapIndicator
 import com.example.camera.model.GridOverlay
+import com.example.camera.model.MaxVideoDuration
+import com.example.camera.model.SceneMode
 import com.example.camera.model.TimerOption
 import com.example.camera.model.VideoResolution
+import com.example.camera.model.VolumeKeyAction
 import com.example.camera.model.WhiteBalancePreset
 import com.example.camera.model.ZoomSmoother
 import com.example.camera.model.labelRes
 import com.example.camera.sensor.HorizonSensorMonitor
 import com.example.data.SettingsRepository
+import com.example.data.StorageHelper
 import com.example.ui.theme.AppThemeStyle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +44,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.math.abs
 import kotlin.math.ln
 
@@ -54,14 +66,17 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
     val uiState: StateFlow<CameraUiState> = _uiState.asStateFlow()
 
     private var timerJob: Job? = null
+    private var burstJob: Job? = null
     private var recordingTickerJob: Job? = null
     private var bannerJob: Job? = null
     private var focusClearJob: Job? = null
     private var targetZoomRatio: Float = 1.0f
     private var zoomJob: Job? = null
     private var zoomHideJob: Job? = null
+    private var toneGenerator: ToneGenerator? = null
 
     init {
+        refreshFreeStorage()
         viewModelScope.launch {
             horizonMonitor.observeHorizon().collect { reading ->
                 _uiState.update {
@@ -72,6 +87,13 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 }
             }
+        }
+    }
+
+    fun refreshFreeStorage() {
+        viewModelScope.launch {
+            val freeGb = withContext(Dispatchers.IO) { StorageHelper.queryFreeStorageGb() }
+            _uiState.update { it.copy(freeStorageGb = freeGb) }
         }
     }
 
@@ -304,6 +326,34 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun handleVolumeKey(isVolumeUp: Boolean): Boolean {
+        val settings = settingsState.value
+        if (!settings.volumeKeysShutter) return false
+        when (settings.volumeKeyAction) {
+            VolumeKeyAction.SHUTTER -> onShutterPressed()
+            VolumeKeyAction.ZOOM -> {
+                val factor = if (isVolumeUp) 1.25f else 0.8f
+                val caps = _uiState.value.capabilities
+                val target = (_uiState.value.zoomRatio * factor).coerceIn(caps.minZoom, caps.maxZoom)
+                setZoomRatio(target)
+            }
+            VolumeKeyAction.FOCUS -> {
+                val next = if (_uiState.value.proState.focusMode == FocusMode.CONTINUOUS) {
+                    FocusMode.AUTO
+                } else {
+                    FocusMode.CONTINUOUS
+                }
+                updateFocusMode(next)
+                showStatusBanner(next.label)
+            }
+            VolumeKeyAction.EXPOSURE -> {
+                val delta = if (isVolumeUp) 1 else -1
+                updateEv(_uiState.value.proState.evIndex + delta)
+            }
+        }
+        return true
+    }
+
     fun onShutterPressed() {
         val ui = _uiState.value
         val settings = settingsState.value
@@ -314,6 +364,14 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
             } else {
                 startRecording(settings)
             }
+            return
+        }
+
+        if (burstJob?.isActive == true) {
+            burstJob?.cancel()
+            burstJob = null
+            _uiState.update { it.copy(isCapturing = false, burstProgressLabel = null, screenFlashActive = false) }
+            showStatusBanner(appString(R.string.banner_burst_cancelled))
             return
         }
 
@@ -330,40 +388,107 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
             timerJob = viewModelScope.launch {
                 for (sec in timerSecs downTo 1) {
                     _uiState.update { it.copy(countdownRemainingSeconds = sec) }
+                    if (settings.timerBeep && sec <= 3) {
+                        playCountdownBeep(isFinal = sec == 1)
+                    }
                     delay(1_000L)
                 }
                 _uiState.update { it.copy(countdownRemainingSeconds = 0) }
-                executePhotoCapture(settings)
+                executeCaptureOrBurst(settings)
             }
         } else {
-            executePhotoCapture(settings)
+            executeCaptureOrBurst(settings)
         }
     }
 
-    private fun executePhotoCapture(settings: CameraSettingsState) {
-        val ui = _uiState.value
-        _uiState.update { it.copy(isCapturing = true) }
-        val isoText = ui.proState.iso?.let { "ISO $it" } ?: "ISO Auto"
-        val zoomText = String.format(java.util.Locale.US, "%.1fx", ui.zoomRatio)
-        val summary = "${appString(ui.captureMode.labelRes())} · $zoomText · $isoText"
+    private fun playCountdownBeep(isFinal: Boolean) {
+        runCatching {
+            val tg = toneGenerator ?: ToneGenerator(AudioManager.STREAM_NOTIFICATION, 70).also {
+                toneGenerator = it
+            }
+            tg.startTone(
+                if (isFinal) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_BEEP,
+                if (isFinal) 160 else 90,
+            )
+        }
+    }
 
-        engine.capturePhoto(
-            settings = settings,
-            metadataSummary = summary,
-            onCaptured = { item ->
-                _uiState.update { current ->
-                    current.copy(
-                        isCapturing = false,
-                        lastCapturedItem = item,
-                        recentItems = (listOf(item) + current.recentItems).take(30),
-                    )
+    private fun executeCaptureOrBurst(settings: CameraSettingsState) {
+        val total = settings.burstCount.count.coerceAtLeast(1)
+        if (total <= 1) {
+            executeSinglePhotoCapture(settings)
+            return
+        }
+
+        burstJob = viewModelScope.launch {
+            for (idx in 1..total) {
+                _uiState.update { it.copy(burstProgressLabel = "$idx / $total") }
+                val ok = captureSinglePhotoSuspend(settings)
+                if (!ok) break
+                if (idx < total) {
+                    val waitMs = settings.burstInterval.delayMs.coerceAtLeast(180L)
+                    delay(waitMs)
                 }
-                showStatusBanner(appString(R.string.banner_saved_fmt, item.displayName))
-            },
-            onError = { err ->
-                _uiState.update { it.copy(isCapturing = false, errorMessage = err) }
-            },
-        )
+            }
+            _uiState.update { it.copy(burstProgressLabel = null, isCapturing = false, screenFlashActive = false) }
+            refreshFreeStorage()
+            burstJob = null
+        }
+    }
+
+    private suspend fun captureSinglePhotoSuspend(settings: CameraSettingsState): Boolean =
+        suspendCancellableCoroutine { cont ->
+            executeSinglePhotoCapture(settings) { success ->
+                if (cont.isActive) cont.resume(success)
+            }
+        }
+
+    private fun executeSinglePhotoCapture(
+        settings: CameraSettingsState,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) {
+        val ui = _uiState.value
+        val isFront = ui.lensFacing == CameraSelector.LENS_FACING_FRONT
+        val useScreenFlash = isFront && settings.screenFlashFront && ui.flashMode != FlashMode.OFF
+
+        viewModelScope.launch {
+            if (useScreenFlash) {
+                _uiState.update { it.copy(screenFlashActive = true, isCapturing = true) }
+                delay(180L)
+            } else {
+                _uiState.update { it.copy(isCapturing = true) }
+            }
+
+            val isoText = ui.proState.iso?.let { "ISO $it" } ?: "ISO Auto"
+            val zoomText = String.format(java.util.Locale.US, "%.1fx", ui.zoomRatio)
+            val summary = "${appString(ui.captureMode.labelRes())} · $zoomText · $isoText"
+
+            engine.capturePhoto(
+                settings = settings,
+                metadataSummary = summary,
+                rollDegrees = ui.rollAngleDegrees,
+                isFrontCamera = isFront,
+                onCaptured = { item ->
+                    _uiState.update { current ->
+                        current.copy(
+                            isCapturing = false,
+                            screenFlashActive = false,
+                            lastCapturedItem = item,
+                            recentItems = (listOf(item) + current.recentItems).take(60),
+                        )
+                    }
+                    if (burstJob?.isActive != true) {
+                        showStatusBanner(appString(R.string.banner_saved_fmt, item.displayName))
+                        refreshFreeStorage()
+                    }
+                    onComplete?.invoke(true)
+                },
+                onError = { err ->
+                    _uiState.update { it.copy(isCapturing = false, screenFlashActive = false, errorMessage = err) }
+                    onComplete?.invoke(false)
+                },
+            )
+        }
     }
 
     private fun startRecording(settings: CameraSettingsState) {
@@ -420,7 +545,14 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
             while (true) {
                 delay(1_000L)
                 if (!_uiState.value.isRecordingPaused) {
-                    _uiState.update { it.copy(recordingDurationSeconds = it.recordingDurationSeconds + 1L) }
+                    val nextSec = _uiState.value.recordingDurationSeconds + 1L
+                    _uiState.update { it.copy(recordingDurationSeconds = nextSec) }
+                    val limit = settingsState.value.maxVideoDuration.seconds
+                    if (limit > 0L && nextSec >= limit) {
+                        showStatusBanner(appString(R.string.banner_max_duration_reached))
+                        stopRecording()
+                        break
+                    }
                 }
             }
         }
@@ -581,6 +713,93 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
         updateSettings { it.copy(rawDngEnabled = !it.rawDngEnabled) }
     }
 
+    fun setSaveFolderUri(uriString: String?) {
+        updateSettings { it.copy(saveFolderUri = uriString) }
+        val label = if (uriString.isNullOrBlank()) {
+            "DCIM/${StorageHelper.sanitizeFolderName(settingsState.value.saveSubfolder)}"
+        } else {
+            StorageHelper.formatTreeUriLabel(uriString)
+        }
+        showStatusBanner(appString(R.string.banner_folder_fmt, label))
+    }
+
+    fun setSaveSubfolder(name: String) {
+        updateSettings { it.copy(saveSubfolder = StorageHelper.sanitizeFolderName(name)) }
+    }
+
+    fun setFilenamePrefix(prefix: String) {
+        updateSettings { it.copy(filenamePrefix = StorageHelper.sanitizeFilePrefix(prefix)) }
+    }
+
+    fun setJpegQuality(quality: Int) {
+        updateSettings { it.copy(jpegQuality = quality.coerceIn(60, 100)) }
+    }
+
+    fun setSceneMode(mode: SceneMode) {
+        updateSettings { it.copy(sceneMode = mode) }
+        showStatusBanner(appString(mode.labelRes()))
+    }
+
+    fun setBurstCount(burst: BurstCount) {
+        updateSettings { it.copy(burstCount = burst) }
+    }
+
+    fun setBurstInterval(interval: BurstInterval) {
+        updateSettings { it.copy(burstInterval = interval) }
+    }
+
+    fun toggleAutoLevelPhotos() {
+        updateSettings { it.copy(autoLevelPhotos = !it.autoLevelPhotos) }
+    }
+
+    fun toggleMirrorFrontPhoto() {
+        updateSettings { it.copy(mirrorFrontPhoto = !it.mirrorFrontPhoto) }
+    }
+
+    fun toggleStampDateTime() {
+        updateSettings { it.copy(stampDateTime = !it.stampDateTime) }
+    }
+
+    fun setStampCustomText(text: String) {
+        updateSettings { it.copy(stampCustomText = text.take(48)) }
+    }
+
+    fun toggleScreenFlashFront() {
+        updateSettings { it.copy(screenFlashFront = !it.screenFlashFront) }
+    }
+
+    fun toggleTimerBeep() {
+        updateSettings { it.copy(timerBeep = !it.timerBeep) }
+    }
+
+    fun toggleTouchToCapture() {
+        updateSettings { it.copy(touchToCapture = !it.touchToCapture) }
+    }
+
+    fun setVolumeKeyAction(action: VolumeKeyAction) {
+        updateSettings { it.copy(volumeKeyAction = action) }
+    }
+
+    fun setMaxVideoDuration(duration: MaxVideoDuration) {
+        updateSettings { it.copy(maxVideoDuration = duration) }
+    }
+
+    fun toggleShowFreeSpace() {
+        updateSettings { it.copy(showFreeSpace = !it.showFreeSpace) }
+    }
+
+    fun toggleMaxScreenBrightness() {
+        updateSettings { it.copy(maxScreenBrightness = !it.maxScreenBrightness) }
+    }
+
+    fun resetAllSettings() {
+        viewModelScope.launch {
+            settingsRepository.resetAllSettings()
+            _uiState.update { it.copy(proState = com.example.camera.model.ProManualState()) }
+            showStatusBanner(appString(R.string.banner_settings_reset))
+        }
+    }
+
     fun clearError() {
         _uiState.update { it.copy(errorMessage = null) }
     }
@@ -607,6 +826,9 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
         super.onCleared()
         zoomJob?.cancel()
         zoomHideJob?.cancel()
+        burstJob?.cancel()
+        runCatching { toneGenerator?.release() }
+        toneGenerator = null
         engine.release()
     }
 }

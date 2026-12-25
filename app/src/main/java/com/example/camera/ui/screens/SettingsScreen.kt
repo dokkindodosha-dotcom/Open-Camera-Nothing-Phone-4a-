@@ -17,12 +17,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.BurstMode
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -33,12 +35,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -48,15 +57,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.camera.model.AspectRatioOption
+import com.example.camera.model.BurstCount
+import com.example.camera.model.BurstInterval
 import com.example.camera.model.CameraCapabilities
 import com.example.camera.model.CameraSettingsState
 import com.example.camera.model.ColorProfile
 import com.example.camera.model.GridOverlay
+import com.example.camera.model.MaxVideoDuration
+import com.example.camera.model.SceneMode
 import com.example.camera.model.TimerOption
 import com.example.camera.model.VideoResolution
+import com.example.camera.model.VolumeKeyAction
 import com.example.camera.model.labelRes
+import com.example.camera.ui.components.StorageSettingsCard
 import com.example.camera.viewmodel.OpenCameraViewModel
 import com.example.ui.theme.AppThemeStyle
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +83,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var showResetDialog by remember { mutableStateOf(false) }
+    var stampTextDraft by remember(settings.stampCustomText) { mutableStateOf(settings.stampCustomText) }
 
     Scaffold(
         modifier = Modifier
@@ -167,6 +185,15 @@ fun SettingsScreen(
             }
 
             item {
+                StorageSettingsCard(
+                    settings = settings,
+                    onSetSaveFolderUri = { viewModel.setSaveFolderUri(it) },
+                    onSetSubfolder = { viewModel.setSaveSubfolder(it) },
+                    onSetPrefix = { viewModel.setFilenamePrefix(it) },
+                )
+            }
+
+            item {
                 SettingsSectionCard(
                     title = stringResource(R.string.settings_section_appearance),
                     icon = Icons.Outlined.ColorLens,
@@ -217,6 +244,25 @@ fun SettingsScreen(
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
                     Text(
+                        text = stringResource(R.string.settings_scene_mode),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SceneMode.entries.forEach { scene ->
+                            FilterChip(
+                                selected = settings.sceneMode == scene,
+                                onClick = { viewModel.setSceneMode(scene) },
+                                label = { Text(stringResource(scene.labelRes())) },
+                                modifier = Modifier.testTag("setting_scene_${scene.name.lowercase()}"),
+                            )
+                        }
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                    Text(
                         text = stringResource(R.string.settings_color_profile),
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(bottom = 6.dp),
@@ -234,6 +280,30 @@ fun SettingsScreen(
                         }
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                    Text(
+                        text = stringResource(R.string.settings_jpeg_quality, settings.jpegQuality),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Slider(
+                        value = settings.jpegQuality.toFloat(),
+                        onValueChange = { viewModel.setJpegQuality(it.roundToInt()) },
+                        valueRange = 60f..100f,
+                        steps = 7,
+                        modifier = Modifier.testTag("setting_jpeg_quality_slider"),
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_auto_level_title),
+                        subtitle = stringResource(R.string.settings_auto_level_sub),
+                        checked = settings.autoLevelPhotos,
+                        onCheckedChange = { viewModel.toggleAutoLevelPhotos() },
+                    )
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_mirror_selfie_title),
+                        subtitle = stringResource(R.string.settings_mirror_selfie_sub),
+                        checked = settings.mirrorFrontPhoto,
+                        onCheckedChange = { viewModel.toggleMirrorFrontPhoto() },
+                    )
                     SettingSwitchRow(
                         title = stringResource(R.string.settings_hdr_title),
                         subtitle = stringResource(R.string.settings_hdr_sub),
@@ -253,6 +323,27 @@ fun SettingsScreen(
                         ),
                         checked = settings.rawDngEnabled,
                         onCheckedChange = { viewModel.toggleRawDng() },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_stamp_datetime_title),
+                        subtitle = stringResource(R.string.settings_stamp_datetime_sub),
+                        checked = settings.stampDateTime,
+                        onCheckedChange = { viewModel.toggleStampDateTime() },
+                    )
+                    OutlinedTextField(
+                        value = stampTextDraft,
+                        onValueChange = {
+                            stampTextDraft = it.take(48)
+                            viewModel.setStampCustomText(stampTextDraft)
+                        },
+                        label = { Text(stringResource(R.string.settings_stamp_text_title)) },
+                        placeholder = { Text(stringResource(R.string.settings_stamp_text_hint)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp)
+                            .testTag("setting_stamp_text_input"),
                     )
                 }
             }
@@ -280,6 +371,24 @@ fun SettingsScreen(
                         }
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                    Text(
+                        text = stringResource(R.string.settings_max_duration),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MaxVideoDuration.entries.forEach { dur ->
+                            FilterChip(
+                                selected = settings.maxVideoDuration == dur,
+                                onClick = { viewModel.setMaxVideoDuration(dur) },
+                                label = { Text(stringResource(dur.labelRes())) },
+                            )
+                        }
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
                     SettingSwitchRow(
                         title = stringResource(R.string.settings_stab_title),
                         subtitle = stringResource(R.string.settings_stab_sub),
@@ -292,6 +401,74 @@ fun SettingsScreen(
                         checked = settings.recordAudio,
                         onCheckedChange = { viewModel.toggleRecordAudio() },
                     )
+                }
+            }
+
+            item {
+                SettingsSectionCard(
+                    title = stringResource(R.string.settings_section_burst),
+                    icon = Icons.Outlined.BurstMode,
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_timer_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TimerOption.entries.forEach { timer ->
+                            FilterChip(
+                                selected = settings.timerOption == timer,
+                                onClick = { viewModel.setTimerOption(timer) },
+                                label = { Text(stringResource(timer.labelRes())) },
+                                modifier = Modifier.testTag("setting_timer_${timer.name.lowercase()}"),
+                            )
+                        }
+                    }
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_timer_beep_title),
+                        subtitle = stringResource(R.string.settings_timer_beep_sub),
+                        checked = settings.timerBeep,
+                        onCheckedChange = { viewModel.toggleTimerBeep() },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                    Text(
+                        text = stringResource(R.string.settings_burst_count),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        BurstCount.entries.forEach { burst ->
+                            FilterChip(
+                                selected = settings.burstCount == burst,
+                                onClick = { viewModel.setBurstCount(burst) },
+                                label = { Text(stringResource(burst.labelRes())) },
+                                modifier = Modifier.testTag("setting_burst_${burst.name.lowercase()}"),
+                            )
+                        }
+                    }
+                    if (settings.burstCount != BurstCount.OFF) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.settings_burst_interval),
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            BurstInterval.entries.forEach { interval ->
+                                FilterChip(
+                                    selected = settings.burstInterval == interval,
+                                    onClick = { viewModel.setBurstInterval(interval) },
+                                    label = { Text(interval.label) },
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -337,6 +514,18 @@ fun SettingsScreen(
                         checked = settings.showTelemetryHud,
                         onCheckedChange = { viewModel.toggleTelemetryHud() },
                     )
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_free_space_title),
+                        subtitle = stringResource(R.string.settings_free_space_sub),
+                        checked = settings.showFreeSpace,
+                        onCheckedChange = { viewModel.toggleShowFreeSpace() },
+                    )
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_max_brightness_title),
+                        subtitle = stringResource(R.string.settings_max_brightness_sub),
+                        checked = settings.maxScreenBrightness,
+                        onCheckedChange = { viewModel.toggleMaxScreenBrightness() },
+                    )
                 }
             }
 
@@ -345,38 +534,86 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_section_shutter),
                     icon = Icons.Outlined.Tune,
                 ) {
-                    Text(
-                        text = stringResource(R.string.settings_timer_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(bottom = 6.dp),
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_touch_capture_title),
+                        subtitle = stringResource(R.string.settings_touch_capture_sub),
+                        checked = settings.touchToCapture,
+                        onCheckedChange = { viewModel.toggleTouchToCapture() },
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TimerOption.entries.forEach { timer ->
-                            FilterChip(
-                                selected = settings.timerOption == timer,
-                                onClick = { viewModel.setTimerOption(timer) },
-                                label = { Text(stringResource(timer.labelRes())) },
-                                modifier = Modifier.testTag("setting_timer_${timer.name.lowercase()}"),
-                            )
-                        }
-                    }
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                    SettingSwitchRow(
+                        title = stringResource(R.string.settings_screen_flash_title),
+                        subtitle = stringResource(R.string.settings_screen_flash_sub),
+                        checked = settings.screenFlashFront,
+                        onCheckedChange = { viewModel.toggleScreenFlashFront() },
+                    )
                     SettingSwitchRow(
                         title = stringResource(R.string.settings_volume_shutter_title),
                         subtitle = stringResource(R.string.settings_volume_shutter_sub),
                         checked = settings.volumeKeysShutter,
                         onCheckedChange = { viewModel.toggleVolumeKeysShutter() },
                     )
+                    if (settings.volumeKeysShutter) {
+                        Text(
+                            text = stringResource(R.string.settings_volume_action),
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 6.dp),
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            VolumeKeyAction.entries.forEach { action ->
+                                FilterChip(
+                                    selected = settings.volumeKeyAction == action,
+                                    onClick = { viewModel.setVolumeKeyAction(action) },
+                                    label = { Text(stringResource(action.labelRes())) },
+                                    modifier = Modifier.testTag("setting_vol_${action.name.lowercase()}"),
+                                )
+                            }
+                        }
+                    }
                     SettingSwitchRow(
                         title = stringResource(R.string.settings_shutter_sound_title),
                         subtitle = stringResource(R.string.settings_shutter_sound_sub),
                         checked = settings.shutterSoundEnabled,
                         onCheckedChange = { viewModel.toggleShutterSound() },
                     )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                    OutlinedButton(
+                        onClick = { showResetDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("setting_reset_all_button"),
+                    ) {
+                        Text(stringResource(R.string.settings_reset_all))
+                    }
                 }
                 Spacer(modifier = Modifier.height(24.dp))
             }
         }
+    }
+
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            title = { Text(stringResource(R.string.settings_reset_all_title)) },
+            text = { Text(stringResource(R.string.settings_reset_all_msg)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.resetAllSettings()
+                        showResetDialog = false
+                    },
+                ) {
+                    Text(stringResource(R.string.action_reset))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }
 

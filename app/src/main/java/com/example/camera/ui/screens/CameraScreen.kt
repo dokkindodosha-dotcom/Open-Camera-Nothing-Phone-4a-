@@ -113,7 +113,6 @@ import com.example.camera.ui.components.Nothing4aLensSelectorBar
 import com.example.camera.ui.components.ProManualControlPanel
 import com.example.camera.ui.components.TelemetryHudBanner
 import com.example.camera.ui.components.ZoomArcDial
-import com.example.camera.ui.components.ZoomArcToggleButton
 import com.example.camera.ui.components.ZoomIndicatorPill
 import com.example.camera.viewmodel.OpenCameraViewModel
 import kotlinx.coroutines.delay
@@ -175,8 +174,9 @@ fun CameraScreen(
             }
 
             val latestIsRecording by rememberUpdatedState(uiState.isRecording)
+            val latestTouchToCapture by rememberUpdatedState(settings.touchToCapture)
 
-            // Rebind CameraX whenever lens facing, capture mode, aspect ratio, color profile, or device profile changes
+            // Rebind CameraX whenever lens facing, capture mode, aspect ratio, color profile, scene mode, quality, or device profile changes
             LaunchedEffect(
                 uiState.lensFacing,
                 uiState.captureMode,
@@ -186,10 +186,26 @@ fun CameraScreen(
                 settings.hdrEnabled,
                 settings.droEnabled,
                 settings.colorProfile,
+                settings.sceneMode,
+                settings.jpegQuality,
                 settings.nothing4aProfileEnabled,
                 hasCameraPermission,
             ) {
                 viewModel.bindCamera(lifecycleOwner, previewView)
+            }
+
+            // Optional maximum screen brightness during viewfinder (classic Open Camera feature)
+            DisposableEffect(settings.maxScreenBrightness, uiState.screenFlashActive) {
+                val window = (context as? android.app.Activity)?.window
+                val original = window?.attributes?.screenBrightness
+                if (window != null && (settings.maxScreenBrightness || uiState.screenFlashActive)) {
+                    window.attributes = window.attributes.apply { screenBrightness = 1.0f }
+                }
+                onDispose {
+                    if (window != null && original != null && (settings.maxScreenBrightness || uiState.screenFlashActive)) {
+                        window.attributes = window.attributes.apply { screenBrightness = original }
+                    }
+                }
             }
 
             var isZoomDialExpanded by remember { mutableStateOf(false) }
@@ -272,6 +288,9 @@ fun CameraScreen(
                             detectTapGestures(
                                 onTap = { offset ->
                                     viewModel.tapToFocus(previewView, offset.x, offset.y, lockAeAf = false)
+                                    if (latestTouchToCapture) {
+                                        viewModel.onShutterPressed()
+                                    }
                                 },
                                 onLongPress = { offset ->
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -300,18 +319,6 @@ fun CameraScreen(
                         enabled = settings.glyphFillEnabled,
                         warmth = settings.glyphFillWarmth,
                     )
-
-                    if (!isZoomDialExpanded) {
-                        ZoomArcToggleButton(
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                isZoomDialExpanded = true
-                            },
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(12.dp),
-                        )
-                    }
 
                     if (settings.showHistogram && uiState.captureMode != CaptureMode.VIDEO) {
                         LiveHistogramCard(
@@ -469,20 +476,34 @@ fun CameraScreen(
                         iso = uiState.proState.iso,
                         evIndex = uiState.proState.evIndex,
                         evStep = uiState.capabilities.exposureStep,
+                        freeStorageGb = if (settings.showFreeSpace) uiState.freeStorageGb else null,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
 
-                // Recording duration badge or transient status banner
+                // Recording duration badge, burst progress badge, or transient status banner
                 AnimatedVisibility(
-                    visible = uiState.isRecording || uiState.statusBanner != null,
+                    visible = uiState.isRecording || uiState.burstProgressLabel != null || uiState.statusBanner != null,
                     enter = fadeIn(),
                     exit = fadeOut(),
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
                         .padding(top = 8.dp),
                 ) {
-                    if (uiState.isRecording) {
+                    if (uiState.burstProgressLabel != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.testTag("burst_progress_badge"),
+                        ) {
+                            Text(
+                                text = uiState.burstProgressLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            )
+                        }
+                    } else if (uiState.isRecording) {
                         Surface(
                             color = MaterialTheme.colorScheme.tertiary,
                             shape = RoundedCornerShape(16.dp),
@@ -767,6 +788,15 @@ fun CameraScreen(
                     }
                 }
             }
+        }
+
+        // Full-screen soft white flash overlay for front camera selfies
+        if (uiState.screenFlashActive) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.White.copy(alpha = 0.94f)),
+            )
         }
 
         // Error dialog pill if hardware reports an issue
