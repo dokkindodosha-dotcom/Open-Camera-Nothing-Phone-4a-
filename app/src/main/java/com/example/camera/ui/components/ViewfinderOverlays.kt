@@ -180,7 +180,14 @@ fun HorizonAngleBadge(
     if (!visible) return
 
     val alignedColor = MaterialTheme.colorScheme.secondary
-    val activeColor = if (isLevelAligned) alignedColor else Color.White.copy(alpha = 0.9f)
+    val activeColor = if (isLevelAligned) alignedColor else Color.White.copy(alpha = 0.92f)
+    val clampedMiniTilt = rollDegrees.coerceIn(-45f, 45f)
+    val animatedMiniTilt by animateFloatAsState(
+        targetValue = clampedMiniTilt,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "horizon_badge_tilt",
+    )
+
     val displayAngle = if (abs(rollDegrees) < 0.05f) 0f else rollDegrees
     val angleText = if (displayAngle == 0f) {
         "0.0°"
@@ -189,34 +196,55 @@ fun HorizonAngleBadge(
     }
 
     Surface(
-        color = Color.Black.copy(alpha = 0.54f),
-        shape = RoundedCornerShape(12.dp),
+        color = Color.Black.copy(alpha = 0.40f),
+        shape = RoundedCornerShape(10.dp),
         border = androidx.compose.foundation.BorderStroke(
-            width = 1.dp,
-            color = if (isLevelAligned) alignedColor.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.16f),
+            width = 0.8.dp,
+            color = if (isLevelAligned) alignedColor.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.18f),
         ),
         modifier = modifier.testTag("horizon_angle_badge"),
     ) {
         Row(
-            modifier = Modifier
-                .padding(horizontal = 9.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .background(activeColor, CircleShape),
-            )
+            // Miniature live spirit-level indicator synced with the center horizon line
+            Canvas(modifier = Modifier.size(width = 16.dp, height = 10.dp)) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val halfBar = 5.dp.toPx()
+                val refDot = 1.dp.toPx()
+                drawCircle(
+                    color = if (isLevelAligned) alignedColor.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.36f),
+                    radius = refDot,
+                    center = Offset(1.dp.toPx(), cy),
+                )
+                drawCircle(
+                    color = if (isLevelAligned) alignedColor.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.36f),
+                    radius = refDot,
+                    center = Offset(size.width - 1.dp.toPx(), cy),
+                )
+                rotate(degrees = animatedMiniTilt, pivot = Offset(cx, cy)) {
+                    drawLine(
+                        color = activeColor,
+                        start = Offset(cx - halfBar, cy),
+                        end = Offset(cx + halfBar, cy),
+                        strokeWidth = if (isLevelAligned) 2.dp.toPx() else 1.5.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
             Text(
                 text = angleText,
                 style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFeatureSettings = "tnum",
                 ),
                 color = activeColor,
                 maxLines = 1,
-                modifier = Modifier.width(42.dp),
+                modifier = Modifier.width(38.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.End,
             )
         }

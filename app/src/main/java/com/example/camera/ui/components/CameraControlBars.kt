@@ -3,6 +3,7 @@ package com.example.camera.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.HdrOn
 import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Timer
@@ -522,3 +524,62 @@ fun formatRecordingDuration(seconds: Long): String {
     val secs = seconds % 60
     return String.format(Locale.US, "%02d:%02d", mins, secs)
 }
+
+@Composable
+fun RotationSuggestionButton(
+    targetAngleDeg: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(
+        label = "rotate_btn_pulse",
+    )
+    val glowAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.42f,
+        targetValue = 0.96f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(durationMillis = 850),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "rotate_btn_glow",
+    )
+    val iconAngle by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = targetAngleDeg,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.65f,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+        ),
+        label = "rotate_btn_angle",
+    )
+
+    val accent = MaterialTheme.colorScheme.secondary
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = 0.70f),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.5.dp,
+            color = accent.copy(alpha = glowAlpha),
+        ),
+        tonalElevation = 4.dp,
+        modifier = modifier
+            .size(48.dp)
+            .testTag("rotation_suggestion_button"),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .background(accent.copy(alpha = 0.14f)),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.ScreenRotation,
+                contentDescription = stringResource(R.string.cd_rotate_screen),
+                tint = accent,
+                modifier = Modifier
+                    .size(21.dp)
+                    .graphicsLayer { rotationZ = iconAngle },
+            )
+        }
+    }
+}
+

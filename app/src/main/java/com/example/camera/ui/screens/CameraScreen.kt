@@ -48,7 +48,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
@@ -113,6 +112,7 @@ import com.example.camera.ui.components.Nothing4aLensSelectorBar
 import com.example.camera.ui.components.OpenCameraShutterButton
 import com.example.camera.ui.components.ProManualControlPanel
 import com.example.camera.ui.components.QuickSettingsPopup
+import com.example.camera.ui.components.RotationSuggestionButton
 import com.example.camera.ui.components.TelemetryHudBanner
 import com.example.camera.ui.components.ZoomIndicatorPill
 import com.example.camera.viewmodel.OpenCameraViewModel
@@ -403,6 +403,21 @@ fun CameraScreen(
                         .aspectRatio(previewAspect)
                 }
 
+                val previewHeight = if (containerAspect > previewAspect) {
+                    maxHeight
+                } else {
+                    maxWidth / previewAspect
+                }
+                val previewTopY = ((maxHeight - previewHeight) / 2f).coerceAtLeast(0.dp)
+                val showLumaTop = settings.showHistogram && uiState.captureMode != CaptureMode.VIDEO
+                val minBadgeTopY = when {
+                    settings.showTelemetryHud && showLumaTop -> 178.dp
+                    settings.showTelemetryHud -> 138.dp
+                    showLumaTop -> 134.dp
+                    else -> 98.dp
+                }
+                val badgeTopPadding = (minBadgeTopY - previewTopY).coerceAtLeast(10.dp)
+
                 // Live camera viewfinder
                 Box(
                     modifier = previewSizeModifier
@@ -462,6 +477,16 @@ fun CameraScreen(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .graphicsLayer { rotationZ = animatedIconAngle },
+                    )
+
+                    // Concentric corner readout tucked neatly inside the viewfinder frame itself
+                    HorizonAngleBadge(
+                        rollDegrees = uiState.rollAngleDegrees,
+                        isLevelAligned = uiState.isLevelAligned,
+                        visible = settings.showHorizonLevel,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = badgeTopPadding, end = 10.dp),
                     )
 
                     GlyphFillBorderOverlay(
@@ -579,26 +604,13 @@ fun CameraScreen(
                     )
                 }
 
-                Box(
+                CameraStatusBadge(
+                    uiState = uiState,
+                    iconRotationDeg = animatedIconAngle,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                ) {
-                    CameraStatusBadge(
-                        uiState = uiState,
-                        iconRotationDeg = animatedIconAngle,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-
-                    HorizonAngleBadge(
-                        rollDegrees = uiState.rollAngleDegrees,
-                        isLevelAligned = uiState.isLevelAligned,
-                        visible = settings.showHorizonLevel,
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .graphicsLayer { rotationZ = animatedIconAngle },
-                    )
-                }
+                        .align(Alignment.CenterHorizontally)
+                        .padding(top = 8.dp),
+                )
             }
 
             // Fixed Bottom Control Dock (chrome anchored, icons & lens labels rotate upright)
@@ -615,60 +627,12 @@ fun CameraScreen(
                     .padding(bottom = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 4.dp),
-                ) {
-                    ZoomIndicatorPill(
-                        zoomRatio = uiState.zoomRatio,
-                        focalMm = ZoomSmoother.equivalentFocalLengthMm(uiState.zoomRatio),
-                        visible = uiState.isZooming || isInlineRulerActive,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .graphicsLayer { rotationZ = animatedIconAngle },
-                    )
-
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = showRotateSuggestion,
-                        enter = fadeIn() + scaleIn(initialScale = 0.75f),
-                        exit = fadeOut() + scaleOut(targetScale = 0.75f),
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                    ) {
-                        val suggestedAngle = OrientationUtils.relativeIconRotationDegrees(
-                            deviceRotation = rawSensorRotation,
-                            displayRotation = displayRotation,
-                        )
-                        Surface(
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                manualRotationOverride = rawSensorRotation
-                                viewModel.updateDeviceRotation(rawSensorRotation)
-                            },
-                            shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.68f),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.25.dp,
-                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.72f),
-                            ),
-                            tonalElevation = 4.dp,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("rotation_suggestion_button"),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.ScreenRotation,
-                                    contentDescription = stringResource(R.string.cd_rotate_screen),
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier
-                                        .size(21.dp)
-                                        .graphicsLayer { rotationZ = suggestedAngle },
-                                )
-                            }
-                        }
-                    }
-                }
+                ZoomIndicatorPill(
+                    zoomRatio = uiState.zoomRatio,
+                    focalMm = ZoomSmoother.equivalentFocalLengthMm(uiState.zoomRatio),
+                    visible = uiState.isZooming || isInlineRulerActive,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
 
                 Nothing4aLensSelectorBar(
                     lensStops = uiState.availableLensStops,
@@ -734,28 +698,58 @@ fun CameraScreen(
                         .fillMaxWidth()
                         .widthIn(max = 460.dp)
                         .height(84.dp)
-                        .padding(horizontal = 32.dp),
+                        .padding(horizontal = 20.dp),
                 ) {
-                    AnimatedContent(
-                        targetState = uiState.isRecording,
-                        transitionSpec = {
-                            (fadeIn() + scaleIn(initialScale = 0.85f)) togetherWith
-                                (fadeOut() + scaleOut(targetScale = 0.85f))
-                        },
-                        label = "left_slot_swap",
+                    Row(
                         modifier = Modifier.align(Alignment.CenterStart),
-                    ) { recording ->
-                        if (recording) {
-                            CameraPauseButton(
-                                isPaused = uiState.isRecordingPaused,
-                                iconRotationDeg = animatedIconAngle,
-                                onClick = { viewModel.togglePauseRecording() },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AnimatedContent(
+                            targetState = uiState.isRecording,
+                            transitionSpec = {
+                                (fadeIn() + scaleIn(initialScale = 0.85f)) togetherWith
+                                    (fadeOut() + scaleOut(targetScale = 0.85f))
+                            },
+                            label = "left_slot_swap",
+                        ) { recording ->
+                            if (recording) {
+                                CameraPauseButton(
+                                    isPaused = uiState.isRecordingPaused,
+                                    iconRotationDeg = animatedIconAngle,
+                                    onClick = { viewModel.togglePauseRecording() },
+                                )
+                            } else {
+                                CameraGalleryButton(
+                                    uiState = uiState,
+                                    iconRotationDeg = animatedIconAngle,
+                                    onClick = onOpenGallery,
+                                )
+                            }
+                        }
+
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showRotateSuggestion,
+                            enter = fadeIn() + scaleIn(
+                                initialScale = 0.55f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.58f,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                            ),
+                            exit = fadeOut() + scaleOut(targetScale = 0.55f),
+                        ) {
+                            val suggestedAngle = OrientationUtils.relativeIconRotationDegrees(
+                                deviceRotation = rawSensorRotation,
+                                displayRotation = displayRotation,
                             )
-                        } else {
-                            CameraGalleryButton(
-                                uiState = uiState,
-                                iconRotationDeg = animatedIconAngle,
-                                onClick = onOpenGallery,
+                            RotationSuggestionButton(
+                                targetAngleDeg = suggestedAngle,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    manualRotationOverride = rawSensorRotation
+                                    viewModel.updateDeviceRotation(rawSensorRotation)
+                                },
                             )
                         }
                     }
