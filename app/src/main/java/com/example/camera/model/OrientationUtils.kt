@@ -118,15 +118,29 @@ object OrientationUtils {
     }
 
     /**
-     * Resolves the effective camera/UI rotation honoring the system auto-rotate lock.
-     * When auto-rotate is disabled in system settings, pins rotation to the display rotation
-     * (portrait) so neither icons nor captured orientation rotate unexpectedly.
+     * Resolves the effective camera/UI rotation honoring the system auto-rotate lock
+     * and an optional manual one-tap rotation override (Android floating Rotate button).
      */
     fun resolveEffectiveRotation(
         isAutoRotateEnabled: Boolean,
         sensorRotation: Int,
         displayRotation: Int,
-    ): Int = if (isAutoRotateEnabled) sensorRotation else displayRotation
+        manualOverride: Int? = null,
+    ): Int = when {
+        isAutoRotateEnabled -> sensorRotation
+        manualOverride != null -> manualOverride
+        else -> displayRotation
+    }
+
+    /**
+     * Returns true when the floating Rotation Suggestion button should appear:
+     * system auto-rotate is locked, yet the user physically tilted the phone to a different orientation.
+     */
+    fun shouldShowRotationSuggestion(
+        isAutoRotateEnabled: Boolean,
+        sensorRotation: Int,
+        effectiveRotation: Int,
+    ): Boolean = !isAutoRotateEnabled && sensorRotation != effectiveRotation
 
     /**
      * Returns true when the given angle is within the level alignment tolerance.

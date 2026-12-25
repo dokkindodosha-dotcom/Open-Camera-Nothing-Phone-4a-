@@ -122,65 +122,102 @@ fun HorizonLevelOverlay(
     val offLevelColor = Color.White.copy(alpha = 0.78f)
     val activeColor = if (isLevelAligned) alignedColor else offLevelColor
 
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Canvas(modifier = Modifier.size(width = 164.dp, height = 34.dp)) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val wing = 52.dp.toPx()
-            val gap = 14.dp.toPx()
+    // Fixed-size pure Canvas with no conditional sibling nodes so the center line NEVER shifts near 0°.
+    Canvas(modifier = modifier.size(width = 180.dp, height = 36.dp)) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val wing = 56.dp.toPx()
+        val gap = 14.dp.toPx()
 
-            // Fixed reference ticks on left and right
+        // Fixed reference ticks on left and right
+        drawLine(
+            color = if (isLevelAligned) alignedColor.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.36f),
+            start = Offset(cx - wing - 12.dp.toPx(), cy),
+            end = Offset(cx - wing - 3.dp.toPx(), cy),
+            strokeWidth = 1.6.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = if (isLevelAligned) alignedColor.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.36f),
+            start = Offset(cx + wing + 3.dp.toPx(), cy),
+            end = Offset(cx + wing + 12.dp.toPx(), cy),
+            strokeWidth = 1.6.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+
+        // Rotating horizon wings (+animatedRoll keeps the line parallel to the real-world horizon)
+        rotate(degrees = animatedRoll, pivot = Offset(cx, cy)) {
             drawLine(
-                color = Color.White.copy(alpha = 0.38f),
-                start = Offset(cx - wing - 10.dp.toPx(), cy),
-                end = Offset(cx - wing - 2.dp.toPx(), cy),
-                strokeWidth = 1.6.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-            drawLine(
-                color = Color.White.copy(alpha = 0.38f),
-                start = Offset(cx + wing + 2.dp.toPx(), cy),
-                end = Offset(cx + wing + 10.dp.toPx(), cy),
-                strokeWidth = 1.6.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-
-            // Rotating horizon wings (+animatedRoll keeps the line parallel to the real-world horizon)
-            rotate(degrees = animatedRoll, pivot = Offset(cx, cy)) {
-                drawLine(
-                    color = activeColor,
-                    start = Offset(cx - wing, cy),
-                    end = Offset(cx - gap, cy),
-                    strokeWidth = if (isLevelAligned) 2.5.dp.toPx() else 1.8.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    color = activeColor,
-                    start = Offset(cx + gap, cy),
-                    end = Offset(cx + wing, cy),
-                    strokeWidth = if (isLevelAligned) 2.5.dp.toPx() else 1.8.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-                drawCircle(
-                    color = activeColor,
-                    radius = 2.6.dp.toPx(),
-                    center = Offset(cx, cy),
-                )
-            }
-        }
-
-        if (abs(rollDegrees) >= 0.4f) {
-            val displayAngle = if (abs(rollDegrees) < 0.05f) 0f else rollDegrees
-            Text(
-                text = String.format(Locale.US, "%+.1f°", displayAngle),
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = activeColor,
+                start = Offset(cx - wing, cy),
+                end = Offset(cx - gap, cy),
+                strokeWidth = if (isLevelAligned) 2.6.dp.toPx() else 1.8.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = activeColor,
+                start = Offset(cx + gap, cy),
+                end = Offset(cx + wing, cy),
+                strokeWidth = if (isLevelAligned) 2.6.dp.toPx() else 1.8.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+            drawCircle(
+                color = activeColor,
+                radius = if (isLevelAligned) 3.dp.toPx() else 2.4.dp.toPx(),
+                center = Offset(cx, cy),
+            )
+        }
+    }
+}
+
+@Composable
+fun HorizonAngleBadge(
+    rollDegrees: Float,
+    isLevelAligned: Boolean,
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (!visible) return
+
+    val alignedColor = MaterialTheme.colorScheme.secondary
+    val activeColor = if (isLevelAligned) alignedColor else Color.White.copy(alpha = 0.9f)
+    val displayAngle = if (abs(rollDegrees) < 0.05f) 0f else rollDegrees
+    val angleText = if (displayAngle == 0f) {
+        "0.0°"
+    } else {
+        String.format(Locale.US, "%+.1f°", displayAngle)
+    }
+
+    Surface(
+        color = Color.Black.copy(alpha = 0.54f),
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = if (isLevelAligned) alignedColor.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.16f),
+        ),
+        modifier = modifier.testTag("horizon_angle_badge"),
+    ) {
+        Row(
+            modifier = Modifier
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Box(
                 modifier = Modifier
-                    .background(Color.Black.copy(alpha = 0.48f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                    .size(6.dp)
+                    .background(activeColor, CircleShape),
+            )
+            Text(
+                text = angleText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = activeColor,
+                maxLines = 1,
+                modifier = Modifier.width(42.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
             )
         }
     }
@@ -618,6 +655,7 @@ fun ZoomIndicatorPill(
     zoomRatio: Float,
     visible: Boolean,
     modifier: Modifier = Modifier,
+    focalMm: Int? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -626,21 +664,39 @@ fun ZoomIndicatorPill(
         modifier = modifier,
     ) {
         val label = if (zoomRatio >= 10f) {
-            String.format(Locale.US, "%.0fx", zoomRatio)
+            String.format(Locale.US, "%.0f×", zoomRatio)
         } else {
-            String.format(Locale.US, "%.1fx", zoomRatio)
+            String.format(Locale.US, "%.1f×", zoomRatio)
         }
         Surface(
-            color = Color.Black.copy(alpha = 0.72f),
+            color = Color.Black.copy(alpha = 0.68f),
             shape = RoundedCornerShape(18.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
             tonalElevation = 4.dp,
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+                if (focalMm != null) {
+                    Text(
+                        text = "${focalMm}mm",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = Color.White.copy(alpha = 0.78f),
+                    )
+                }
+            }
         }
     }
 }

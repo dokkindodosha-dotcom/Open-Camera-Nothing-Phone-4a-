@@ -350,3 +350,118 @@ fun ZoomArcDial(
         }
     }
 }
+
+/**
+ * Straight horizontal logarithmic zoom ruler drawn inside the lens selector capsule.
+ * Uses the exact same pixelsPerDoubling ratio as ZoomSmoother.applyDialDrag so ticks track
+ * the user's finger 1:1 during a single uninterrupted horizontal drag.
+ */
+@Composable
+fun LinearZoomRulerTape(
+    currentZoom: Float,
+    minZoom: Float,
+    maxZoom: Float,
+    lensStops: List<LensStop>,
+    pixelsPerDoubling: Float,
+    modifier: Modifier = Modifier,
+) {
+    val textMeasurer = rememberTextMeasurer()
+    val ticks = remember(minZoom, maxZoom, lensStops) {
+        ZoomSmoother.buildDialTicks(minZoom, maxZoom, lensStops)
+    }
+
+    val accentColor = MaterialTheme.colorScheme.secondary
+    val tertiaryAccent = MaterialTheme.colorScheme.tertiary
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = 9.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontFeatureSettings = "tnum",
+    )
+
+    val measuredLabels = remember(ticks, labelStyle) {
+        ticks.mapNotNull { tick ->
+            val label = tick.label
+            if (tick.isMajor && label != null) {
+                tick.zoomRatio to textMeasurer.measure(
+                    text = label,
+                    style = labelStyle.copy(color = Color.White),
+                )
+            } else null
+        }.toMap()
+    }
+
+    val safeZoom = currentZoom.coerceAtLeast(0.01f)
+    val ln2 = kotlin.math.ln(2.0).toFloat()
+
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("linear_zoom_ruler"),
+    ) {
+        val cx = size.width / 2f
+        val topPad = 7.dp.toPx()
+        val majorLen = 15.dp.toPx()
+        val minorLen = 8.dp.toPx()
+        val labelY = topPad + majorLen + 2.dp.toPx()
+        val halfSpan = (size.width / 2f) - 6.dp.toPx()
+
+        ticks.forEach { tick ->
+            val offsetPx = (kotlin.math.ln(tick.zoomRatio / safeZoom) / ln2) * pixelsPerDoubling
+            if (abs(offsetPx) > halfSpan) return@forEach
+
+            val edgeRatio = (1f - (abs(offsetPx) / halfSpan)).coerceIn(0f, 1f)
+            val alpha = (edgeRatio * edgeRatio * 0.96f).coerceIn(0f, 1f)
+            if (alpha <= 0.03f) return@forEach
+
+            val x = cx + offsetPx
+            val isOptical = lensStops.any { abs(it.zoomRatio - tick.zoomRatio) < 0.04f }
+            val tickColor = when {
+                isOptical -> accentColor.copy(alpha = alpha)
+                tick.isMajor -> Color.White.copy(alpha = alpha * 0.92f)
+                else -> Color.White.copy(alpha = alpha * 0.42f)
+            }
+            val len = if (tick.isMajor) majorLen else minorLen
+            val strokeW = if (tick.isMajor) 1.9.dp.toPx() else 1.1.dp.toPx()
+
+            drawLine(
+                color = tickColor,
+                start = Offset(x, topPad),
+                end = Offset(x, topPad + len),
+                strokeWidth = strokeW,
+                cap = StrokeCap.Round,
+            )
+
+            if (tick.isMajor && abs(offsetPx) < halfSpan * 0.86f) {
+                measuredLabels[tick.zoomRatio]?.let { measured ->
+                    drawText(
+                        textLayoutResult = measured,
+                        alpha = alpha,
+                        topLeft = Offset(
+                            x = x - measured.size.width / 2f,
+                            y = labelY,
+                        ),
+                    )
+                }
+            }
+        }
+
+        // Fixed center indicator needle + subtle top pointer
+        val needleColor = if (safeZoom >= 15f) tertiaryAccent else accentColor
+        drawLine(
+            color = needleColor,
+            start = Offset(cx, 3.dp.toPx()),
+            end = Offset(cx, topPad + majorLen + 1.dp.toPx()),
+            strokeWidth = 2.6.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        val ptr = 4.dp.toPx()
+        val pointer = Path().apply {
+            moveTo(cx, 5.dp.toPx())
+            lineTo(cx - ptr, 0.5.dp.toPx())
+            lineTo(cx + ptr, 0.5.dp.toPx())
+            close()
+        }
+        drawPath(path = pointer, color = needleColor)
+    }
+}
+

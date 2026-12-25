@@ -34,6 +34,7 @@
     <string name="cd_zoom_dial">Open precision zoom dial</string>
     <string name="cd_close_zoom_dial">Close precision zoom dial</string>
     <string name="cd_quick_settings">Open quick settings</string>
+    <string name="cd_rotate_screen">Rotate screen orientation</string>
 
     <!-- Common -->
     <string name="action_dismiss">Dismiss</string>

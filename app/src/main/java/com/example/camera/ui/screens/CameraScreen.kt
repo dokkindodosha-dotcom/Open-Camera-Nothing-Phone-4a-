@@ -18,12 +18,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -50,6 +48,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
@@ -107,6 +106,7 @@ import com.example.camera.ui.components.CompositionGridOverlay
 import com.example.camera.ui.components.CountdownOverlay
 import com.example.camera.ui.components.FocusReticleOverlay
 import com.example.camera.ui.components.GlyphFillBorderOverlay
+import com.example.camera.ui.components.HorizonAngleBadge
 import com.example.camera.ui.components.HorizonLevelOverlay
 import com.example.camera.ui.components.LiveHistogramCard
 import com.example.camera.ui.components.Nothing4aLensSelectorBar
@@ -114,10 +114,8 @@ import com.example.camera.ui.components.OpenCameraShutterButton
 import com.example.camera.ui.components.ProManualControlPanel
 import com.example.camera.ui.components.QuickSettingsPopup
 import com.example.camera.ui.components.TelemetryHudBanner
-import com.example.camera.ui.components.ZoomArcDial
 import com.example.camera.ui.components.ZoomIndicatorPill
 import com.example.camera.viewmodel.OpenCameraViewModel
-import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 @Composable
@@ -148,14 +146,17 @@ fun CameraScreen(
     var hasPromptedAudioInVideo by remember { mutableStateOf(false) }
     var isQuickSettingsOpen by remember { mutableStateOf(false) }
 
-    // iPhone Camera-style rotation that respects the system auto-rotate lock:
-    // when system auto-rotate is disabled, icons, overlays, and capture rotation stay locked.
+    // iPhone Camera-style rotation that honors system auto-rotate lock and also offers an
+    // Android-style floating Rotate suggestion pill whenever the phone turns while locked.
     val displayRotation = hostView.display?.rotation ?: Surface.ROTATION_0
     var isSystemAutoRotateEnabled by remember {
         mutableStateOf(isSystemAutoRotateOn(context))
     }
-    var physicalRotation by remember {
+    var rawSensorRotation by remember {
         mutableIntStateOf(displayRotation)
+    }
+    var manualRotationOverride by remember {
+        mutableStateOf<Int?>(null)
     }
     var targetIconAngle by remember { mutableStateOf(0f) }
 
@@ -174,34 +175,43 @@ fun CameraScreen(
         }
     }
 
-    DisposableEffect(context, isSystemAutoRotateEnabled, displayRotation) {
-        if (!isSystemAutoRotateEnabled) {
-            physicalRotation = displayRotation
-            viewModel.updateDeviceRotation(displayRotation)
-            onDispose { }
-        } else {
-            val listener = object : OrientationEventListener(context) {
-                override fun onOrientationChanged(orientation: Int) {
-                    val next = OrientationUtils.degreesToSurfaceRotation(orientation, physicalRotation)
-                    if (next != physicalRotation) {
-                        physicalRotation = next
-                        viewModel.updateDeviceRotation(next)
-                    }
+    DisposableEffect(context) {
+        val listener = object : OrientationEventListener(context) {
+            override fun onOrientationChanged(orientation: Int) {
+                val next = OrientationUtils.degreesToSurfaceRotation(orientation, rawSensorRotation)
+                if (next != rawSensorRotation) {
+                    rawSensorRotation = next
                 }
             }
-            if (listener.canDetectOrientation()) {
-                listener.enable()
-            }
-            onDispose { listener.disable() }
+        }
+        if (listener.canDetectOrientation()) {
+            listener.enable()
+        }
+        onDispose { listener.disable() }
+    }
+
+    LaunchedEffect(isSystemAutoRotateEnabled, rawSensorRotation, displayRotation) {
+        if (isSystemAutoRotateEnabled) {
+            manualRotationOverride = null
+        } else if (manualRotationOverride != null && rawSensorRotation == displayRotation) {
+            // Turning the phone back upright automatically clears the temporary manual override.
+            manualRotationOverride = null
         }
     }
 
     val effectiveRotation = OrientationUtils.resolveEffectiveRotation(
         isAutoRotateEnabled = isSystemAutoRotateEnabled,
-        sensorRotation = physicalRotation,
+        sensorRotation = rawSensorRotation,
         displayRotation = displayRotation,
+        manualOverride = manualRotationOverride,
+    )
+    val showRotateSuggestion = OrientationUtils.shouldShowRotationSuggestion(
+        isAutoRotateEnabled = isSystemAutoRotateEnabled,
+        sensorRotation = rawSensorRotation,
+        effectiveRotation = effectiveRotation,
     )
     LaunchedEffect(effectiveRotation, displayRotation) {
+        viewModel.updateDeviceRotation(effectiveRotation)
         val desired = OrientationUtils.relativeIconRotationDegrees(effectiveRotation, displayRotation)
         targetIconAngle = OrientationUtils.shortestRotationTarget(targetIconAngle, desired)
     }
@@ -244,14 +254,15 @@ fun CameraScreen(
                 ) == PackageManager.PERMISSION_GRANTED
                 val autoRotate = isSystemAutoRotateOn(context)
                 isSystemAutoRotateEnabled = autoRotate
+                if (autoRotate) {
+                    manualRotationOverride = null
+                }
                 val syncedRotation = OrientationUtils.resolveEffectiveRotation(
                     isAutoRotateEnabled = autoRotate,
-                    sensorRotation = physicalRotation,
+                    sensorRotation = rawSensorRotation,
                     displayRotation = displayRotation,
+                    manualOverride = manualRotationOverride,
                 )
-                if (!autoRotate) {
-                    physicalRotation = displayRotation
-                }
                 viewModel.updateDeviceRotation(syncedRotation)
             }
         }
@@ -353,21 +364,13 @@ fun CameraScreen(
                 }
             }
 
-            var isZoomDialExpanded by remember { mutableStateOf(false) }
-            var isDialDragging by remember { mutableStateOf(false) }
+            var isInlineRulerActive by remember { mutableStateOf(false) }
             val latestZoom by rememberUpdatedState(uiState.zoomRatio)
             val lensBarPxPerDoubling = with(LocalDensity.current) { 128.dp.toPx() }
 
             LaunchedEffect(uiState.zoomDetentTick) {
                 if (uiState.zoomDetentTick > 0) {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-            }
-
-            LaunchedEffect(isZoomDialExpanded, isDialDragging, uiState.zoomRatio) {
-                if (isZoomDialExpanded && !isDialDragging) {
-                    delay(3_200L)
-                    isZoomDialExpanded = false
                 }
             }
 
@@ -576,13 +579,26 @@ fun CameraScreen(
                     )
                 }
 
-                CameraStatusBadge(
-                    uiState = uiState,
-                    iconRotationDeg = animatedIconAngle,
+                Box(
                     modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(top = 8.dp),
-                )
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                ) {
+                    CameraStatusBadge(
+                        uiState = uiState,
+                        iconRotationDeg = animatedIconAngle,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+
+                    HorizonAngleBadge(
+                        rollDegrees = uiState.rollAngleDegrees,
+                        isLevelAligned = uiState.isLevelAligned,
+                        visible = settings.showHorizonLevel,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .graphicsLayer { rotationZ = animatedIconAngle },
+                    )
+                }
             }
 
             // Fixed Bottom Control Dock (chrome anchored, icons & lens labels rotate upright)
@@ -599,65 +615,81 @@ fun CameraScreen(
                     .padding(bottom = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ZoomIndicatorPill(
-                    zoomRatio = uiState.zoomRatio,
-                    visible = uiState.isZooming && !isZoomDialExpanded,
+                Box(
                     modifier = Modifier
-                        .padding(bottom = 6.dp)
-                        .graphicsLayer { rotationZ = animatedIconAngle },
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                ) {
+                    ZoomIndicatorPill(
+                        zoomRatio = uiState.zoomRatio,
+                        focalMm = ZoomSmoother.equivalentFocalLengthMm(uiState.zoomRatio),
+                        visible = uiState.isZooming || isInlineRulerActive,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .graphicsLayer { rotationZ = animatedIconAngle },
+                    )
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showRotateSuggestion,
+                        enter = fadeIn() + scaleIn(initialScale = 0.75f),
+                        exit = fadeOut() + scaleOut(targetScale = 0.75f),
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    ) {
+                        val suggestedAngle = OrientationUtils.relativeIconRotationDegrees(
+                            deviceRotation = rawSensorRotation,
+                            displayRotation = displayRotation,
+                        )
+                        Surface(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                manualRotationOverride = rawSensorRotation
+                                viewModel.updateDeviceRotation(rawSensorRotation)
+                            },
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.68f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.25.dp,
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.72f),
+                            ),
+                            tonalElevation = 4.dp,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("rotation_suggestion_button"),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.ScreenRotation,
+                                    contentDescription = stringResource(R.string.cd_rotate_screen),
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier
+                                        .size(21.dp)
+                                        .graphicsLayer { rotationZ = suggestedAngle },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Nothing4aLensSelectorBar(
+                    lensStops = uiState.availableLensStops,
+                    currentZoom = uiState.zoomRatio,
+                    minZoom = uiState.capabilities.minZoom,
+                    maxZoom = uiState.capabilities.maxZoom,
+                    iconRotationDeg = animatedIconAngle,
+                    onSelectZoom = { viewModel.setZoomRatio(it) },
+                    onRulerActiveChanged = { isInlineRulerActive = it },
+                    onDragDial = { dragDelta ->
+                        val next = ZoomSmoother.applyDialDrag(
+                            currentZoom = latestZoom,
+                            dragDeltaPx = dragDelta,
+                            pixelsPerDoubling = lensBarPxPerDoubling,
+                            minZoom = uiState.capabilities.minZoom,
+                            maxZoom = uiState.capabilities.maxZoom,
+                        )
+                        viewModel.onDialZoom(next)
+                    },
+                    onDragEnd = { viewModel.onDialInteractionEnded() },
                 )
-
-                AnimatedVisibility(
-                    visible = isZoomDialExpanded,
-                    enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-                    exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
-                ) {
-                    ZoomArcDial(
-                        currentZoom = uiState.zoomRatio,
-                        minZoom = uiState.capabilities.minZoom,
-                        maxZoom = uiState.capabilities.maxZoom,
-                        lensStops = uiState.availableLensStops,
-                        onZoomDrag = { nextZoom -> viewModel.onDialZoom(nextZoom) },
-                        onSelectStop = { target -> viewModel.setZoomRatio(target) },
-                        onInteractionStart = { isDialDragging = true },
-                        onInteractionEnd = {
-                            isDialDragging = false
-                            viewModel.onDialInteractionEnded()
-                        },
-                        onClose = {
-                            isDialDragging = false
-                            isZoomDialExpanded = false
-                        },
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = !isZoomDialExpanded,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                ) {
-                    Nothing4aLensSelectorBar(
-                        lensStops = uiState.availableLensStops,
-                        currentZoom = uiState.zoomRatio,
-                        maxZoom = uiState.capabilities.maxZoom,
-                        iconRotationDeg = animatedIconAngle,
-                        onSelectZoom = { viewModel.setZoomRatio(it) },
-                        onOpenDial = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            isZoomDialExpanded = true
-                        },
-                        onDragDial = { dragDelta ->
-                            val next = ZoomSmoother.applyDialDrag(
-                                currentZoom = latestZoom,
-                                dragDeltaPx = dragDelta,
-                                pixelsPerDoubling = lensBarPxPerDoubling,
-                                minZoom = uiState.capabilities.minZoom,
-                                maxZoom = uiState.capabilities.maxZoom,
-                            )
-                            viewModel.onDialZoom(next)
-                        },
-                    )
-                }
 
                 Spacer(modifier = Modifier.height(8.dp))
 

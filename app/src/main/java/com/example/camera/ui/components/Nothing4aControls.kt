@@ -1,6 +1,8 @@
 package com.example.camera.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +52,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.annotation.StringRes
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -61,6 +66,7 @@ import com.example.camera.model.ProManualState
 import com.example.camera.model.WhiteBalancePreset
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 @Composable
 fun Nothing4aLensSelectorBar(
@@ -69,108 +75,185 @@ fun Nothing4aLensSelectorBar(
     maxZoom: Float,
     onSelectZoom: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    minZoom: Float = lensStops.minOfOrNull { it.zoomRatio } ?: 0.6f,
     onOpenDial: (() -> Unit)? = null,
     onDragDial: ((Float) -> Unit)? = null,
+    onRulerActiveChanged: ((Boolean) -> Unit)? = null,
+    onDragEnd: (() -> Unit)? = null,
     iconRotationDeg: Float = 0f,
 ) {
     val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val pixelsPerDoubling = with(density) { 128.dp.toPx() }
+
     val latestOnOpenDial by rememberUpdatedState(onOpenDial)
     val latestOnDragDial by rememberUpdatedState(onDragDial)
+    val latestOnRulerActiveChanged by rememberUpdatedState(onRulerActiveChanged)
+    val latestOnDragEnd by rememberUpdatedState(onDragEnd)
 
+    var isDragging by remember { mutableStateOf(false) }
+    var isRulerVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isRulerVisible) {
+        latestOnRulerActiveChanged?.invoke(isRulerVisible)
+    }
+
+    LaunchedEffect(isRulerVisible, isDragging, currentZoom) {
+        if (isRulerVisible && !isDragging) {
+            delay(1_450L)
+            isRulerVisible = false
+        }
+    }
+
+    val rulerAlpha by animateFloatAsState(
+        targetValue = if (isRulerVisible) 1f else 0f,
+        animationSpec = tween(durationMillis = 160),
+        label = "inline_ruler_alpha",
+    )
+
+    // Keep the gesture host permanently mounted so dragging turns presets into the straight
+    // sliding ruler in ONE uninterrupted touch without ever needing to lift your finger.
     Surface(
-        modifier = modifier.then(
-            if (onOpenDial != null || onDragDial != null) {
-                Modifier.pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { latestOnOpenDial?.invoke() },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            latestOnDragDial?.invoke(dragAmount)
-                        },
-                    )
+        modifier = modifier
+            .height(50.dp)
+            .widthIn(min = 240.dp, max = 380.dp)
+            .then(
+                if (onOpenDial != null || onDragDial != null) {
+                    Modifier.pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                isDragging = true
+                                isRulerVisible = true
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                latestOnOpenDial?.invoke()
+                            },
+                            onDragEnd = {
+                                isDragging = false
+                                latestOnDragEnd?.invoke()
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                                latestOnDragEnd?.invoke()
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                latestOnDragDial?.invoke(dragAmount)
+                            },
+                        )
+                    }
+                } else {
+                    Modifier
                 }
-            } else {
-                Modifier
-            }
-        ),
-        color = Color.Black.copy(alpha = 0.48f),
+            ),
+        color = Color.Black.copy(alpha = 0.50f),
         shape = RoundedCornerShape(28.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = if (isRulerVisible) {
+                MaterialTheme.colorScheme.secondary.copy(alpha = 0.42f)
+            } else {
+                Color.White.copy(alpha = 0.14f)
+            },
+        ),
         tonalElevation = 2.dp,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        Box(
+            contentAlignment = Alignment.Center,
         ) {
-            val ultraSelected = maxZoom >= 20f && currentZoom >= 15f
-            lensStops.forEach { stop ->
-                val isSelected = !ultraSelected && (
-                    abs(currentZoom - stop.zoomRatio) < 0.25f ||
-                        (stop == lensStops.last() && currentZoom > stop.zoomRatio)
-                    )
+            // Preset stops row (stays mounted, gently fades out while scrubbing)
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .graphicsLayer { alpha = 1f - rulerAlpha },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                val ultraSelected = maxZoom >= 20f && currentZoom >= 15f
+                lensStops.forEach { stop ->
+                    val isSelected = !ultraSelected && (
+                        abs(currentZoom - stop.zoomRatio) < 0.25f ||
+                            (stop == lensStops.last() && currentZoom > stop.zoomRatio)
+                        )
 
-                val displayText = if (isSelected && abs(currentZoom - stop.zoomRatio) > 0.15f) {
-                    String.format(Locale.US, "%.1fx", currentZoom)
-                } else {
-                    stop.displayLabel
+                    val displayText = if (isSelected && abs(currentZoom - stop.zoomRatio) > 0.15f) {
+                        String.format(Locale.US, "%.1fx", currentZoom)
+                    } else {
+                        stop.displayLabel
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                            )
+                            .clickable(enabled = !isRulerVisible) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectZoom(stop.zoomRatio)
+                            }
+                            .padding(horizontal = 11.dp, vertical = 7.dp)
+                            .testTag("lens_stop_${stop.displayLabel}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = displayText,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                Color.White.copy(alpha = 0.85f)
+                            },
+                            modifier = Modifier.graphicsLayer { rotationZ = iconRotationDeg },
+                        )
+                    }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(CircleShape)
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                if (maxZoom >= 20f) {
+                    val ultraTarget = if (maxZoom >= 60f) minOf(70f, maxZoom) else minOf(30f, maxZoom)
+                    val ultraLabel = "${ultraTarget.toInt()}x"
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .background(
+                                if (ultraSelected) MaterialTheme.colorScheme.tertiary else Color.Transparent
+                            )
+                            .clickable(enabled = !isRulerVisible) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectZoom(ultraTarget)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                            .testTag("lens_stop_ultra"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (ultraSelected) "${currentZoom.toInt()}x" else ultraLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = Color.White,
+                            modifier = Modifier.graphicsLayer { rotationZ = iconRotationDeg },
                         )
-                        .clickable {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectZoom(stop.zoomRatio)
-                        }
-                        .padding(horizontal = 11.dp, vertical = 7.dp)
-                        .testTag("lens_stop_${stop.displayLabel}"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = displayText,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            Color.White.copy(alpha = 0.85f)
-                        },
-                        modifier = Modifier.graphicsLayer { rotationZ = iconRotationDeg },
-                    )
+                    }
                 }
             }
 
-            if (maxZoom >= 20f) {
-                val ultraTarget = if (maxZoom >= 60f) minOf(70f, maxZoom) else minOf(30f, maxZoom)
-                val ultraLabel = "${ultraTarget.toInt()}x"
-                Box(
+            // Straight sliding zoom ruler tape (crossfades in place across the exact same capsule)
+            if (rulerAlpha > 0.01f) {
+                LinearZoomRulerTape(
+                    currentZoom = currentZoom,
+                    minZoom = minZoom,
+                    maxZoom = maxZoom,
+                    lensStops = lensStops,
+                    pixelsPerDoubling = pixelsPerDoubling,
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(CircleShape)
-                        .background(
-                            if (ultraSelected) MaterialTheme.colorScheme.tertiary else Color.Transparent
-                        )
-                        .clickable {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectZoom(ultraTarget)
-                        }
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
-                        .testTag("lens_stop_ultra"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (ultraSelected) "${currentZoom.toInt()}x" else ultraLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                        modifier = Modifier.graphicsLayer { rotationZ = iconRotationDeg },
-                    )
-                }
+                        .matchParentSize()
+                        .graphicsLayer { alpha = rulerAlpha },
+                )
             }
         }
     }

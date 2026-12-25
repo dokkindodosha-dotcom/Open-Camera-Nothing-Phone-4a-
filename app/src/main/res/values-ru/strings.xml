@@ -34,6 +34,7 @@
     <string name="cd_zoom_dial">Открыть круговую шкалу зума</string>
     <string name="cd_close_zoom_dial">Закрыть круговую шкалу зума</string>
     <string name="cd_quick_settings">Открыть быстрые настройки</string>
+    <string name="cd_rotate_screen">Повернуть ориентацию экрана</string>
 
     <!-- Common -->
     <string name="action_dismiss">Закрыть</string>

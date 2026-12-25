@@ -271,6 +271,38 @@ class OpenCameraProfileTest {
                 displayRotation = Surface.ROTATION_0,
             ),
         )
+        // Manual one-tap override rotates even while system auto-rotate is locked
+        assertEquals(
+            Surface.ROTATION_90,
+            OrientationUtils.resolveEffectiveRotation(
+                isAutoRotateEnabled = false,
+                sensorRotation = Surface.ROTATION_90,
+                displayRotation = Surface.ROTATION_0,
+                manualOverride = Surface.ROTATION_90,
+            ),
+        )
+        // Suggestion button appears only when locked and phone differs from current orientation
+        assertTrue(
+            OrientationUtils.shouldShowRotationSuggestion(
+                isAutoRotateEnabled = false,
+                sensorRotation = Surface.ROTATION_90,
+                effectiveRotation = Surface.ROTATION_0,
+            ),
+        )
+        assertFalse(
+            OrientationUtils.shouldShowRotationSuggestion(
+                isAutoRotateEnabled = false,
+                sensorRotation = Surface.ROTATION_90,
+                effectiveRotation = Surface.ROTATION_90,
+            ),
+        )
+        assertFalse(
+            OrientationUtils.shouldShowRotationSuggestion(
+                isAutoRotateEnabled = true,
+                sensorRotation = Surface.ROTATION_90,
+                effectiveRotation = Surface.ROTATION_0,
+            ),
+        )
     }
 }
 
