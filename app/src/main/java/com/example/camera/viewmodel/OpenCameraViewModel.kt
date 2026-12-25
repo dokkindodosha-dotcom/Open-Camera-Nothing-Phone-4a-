@@ -79,12 +79,18 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
         refreshFreeStorage()
         viewModelScope.launch {
             horizonMonitor.observeHorizon().collect { reading ->
-                _uiState.update {
-                    it.copy(
-                        rollAngleDegrees = reading.rollDegrees,
-                        pitchAngleDegrees = reading.pitchDegrees,
-                        isLevelAligned = reading.isLevel,
-                    )
+                _uiState.update { current ->
+                    val rollDelta = abs(current.rollAngleDegrees - reading.rollDegrees)
+                    val pitchDelta = abs(current.pitchAngleDegrees - reading.pitchDegrees)
+                    if (rollDelta < 0.15f && pitchDelta < 0.3f && current.isLevelAligned == reading.isLevel) {
+                        current
+                    } else {
+                        current.copy(
+                            rollAngleDegrees = reading.rollDegrees,
+                            pitchAngleDegrees = reading.pitchDegrees,
+                            isLevelAligned = reading.isLevel,
+                        )
+                    }
                 }
             }
         }
@@ -138,6 +144,7 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
     fun setCaptureMode(mode: CaptureMode) {
         if (_uiState.value.isRecording) return
         timerJob?.cancel()
+        cancelBurstInternal()
         _uiState.update {
             it.copy(
                 captureMode = mode,
@@ -157,6 +164,7 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
     fun switchCamera() {
         if (_uiState.value.isRecording) return
         timerJob?.cancel()
+        cancelBurstInternal()
         zoomJob?.cancel()
         zoomHideJob?.cancel()
         targetZoomRatio = 1.0f
@@ -284,26 +292,37 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun cycleFlashMode() {
+    fun setFlashMode(mode: FlashMode) {
         val hasFlash = _uiState.value.capabilities.hasFlash
-        val next = if (!hasFlash) {
-            FlashMode.OFF
-        } else {
-            when (_uiState.value.flashMode) {
-                FlashMode.OFF -> FlashMode.AUTO
-                FlashMode.AUTO -> FlashMode.ON
-                FlashMode.ON -> FlashMode.TORCH
-                FlashMode.TORCH -> FlashMode.OFF
-            }
-        }
-        _uiState.update { it.copy(flashMode = next) }
-        engine.setFlashMode(next)
+        val resolved = if (!hasFlash) FlashMode.OFF else mode
+        _uiState.update { it.copy(flashMode = resolved) }
+        engine.setFlashMode(resolved)
         val label = if (!hasFlash) {
             appString(R.string.banner_no_flash)
         } else {
-            appString(R.string.banner_flash_fmt, appString(next.labelRes()))
+            appString(R.string.banner_flash_fmt, appString(resolved.labelRes()))
         }
         showStatusBanner(label)
+    }
+
+    fun cycleFlashMode() {
+        val next = when (_uiState.value.flashMode) {
+            FlashMode.OFF -> FlashMode.AUTO
+            FlashMode.AUTO -> FlashMode.ON
+            FlashMode.ON -> FlashMode.TORCH
+            FlashMode.TORCH -> FlashMode.OFF
+        }
+        setFlashMode(next)
+    }
+
+    private fun cancelBurstInternal() {
+        if (burstJob?.isActive == true) {
+            burstJob?.cancel()
+            burstJob = null
+            _uiState.update {
+                it.copy(isCapturing = false, burstProgressLabel = null, screenFlashActive = false)
+            }
+        }
     }
 
     fun toggleProPanel() {
@@ -388,13 +407,13 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
             timerJob = viewModelScope.launch {
                 for (sec in timerSecs downTo 1) {
                     _uiState.update { it.copy(countdownRemainingSeconds = sec) }
-                    if (settings.timerBeep && sec <= 3) {
+                    if (settingsState.value.timerBeep && sec <= 3) {
                         playCountdownBeep(isFinal = sec == 1)
                     }
                     delay(1_000L)
                 }
                 _uiState.update { it.copy(countdownRemainingSeconds = 0) }
-                executeCaptureOrBurst(settings)
+                executeCaptureOrBurst(settingsState.value)
             }
         } else {
             executeCaptureOrBurst(settings)
@@ -512,6 +531,7 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 }
                 showStatusBanner(appString(R.string.banner_video_saved_fmt, item.displayName))
+                refreshFreeStorage()
             },
             onError = { err ->
                 recordingTickerJob?.cancel()

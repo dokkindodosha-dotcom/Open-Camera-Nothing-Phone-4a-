@@ -541,6 +541,9 @@ class OpenCameraEngine(private val context: Context) {
         val safStream = safUri?.let { uri ->
             runCatching { appContext.contentResolver.openOutputStream(uri) }.getOrNull()
         }
+        if (safUri != null && safStream == null) {
+            StorageHelper.deleteSafDocumentIfExists(appContext, safUri)
+        }
 
         val outputOptions = if (safUri != null && safStream != null) {
             ImageCapture.OutputFileOptions.Builder(safStream).build()
@@ -593,6 +596,9 @@ class OpenCameraEngine(private val context: Context) {
 
                 override fun onError(exception: ImageCaptureException) {
                     runCatching { safStream?.close() }
+                    if (safStream != null) {
+                        StorageHelper.deleteSafDocumentIfExists(appContext, safUri)
+                    }
                     onError("Capture failed: ${exception.localizedMessage ?: "Unknown error"}")
                 }
             },
@@ -625,6 +631,9 @@ class OpenCameraEngine(private val context: Context) {
         }
         val pfd = safUri?.let { uri ->
             runCatching { appContext.contentResolver.openFileDescriptor(uri, "rw") }.getOrNull()
+        }
+        if (safUri != null && pfd == null) {
+            StorageHelper.deleteSafDocumentIfExists(appContext, safUri)
         }
 
         var pendingRecording = if (safUri != null && pfd != null) {
@@ -669,6 +678,7 @@ class OpenCameraEngine(private val context: Context) {
                     activeVideoPfd = null
                     activeRecording = null
                     if (event.hasError()) {
+                        StorageHelper.deleteSafDocumentIfExists(appContext, recordedUriOverride)
                         onError("Video error (${event.error}): ${event.cause?.localizedMessage ?: "Recording failed"}")
                     } else {
                         val finalUri = recordedUriOverride ?: event.outputResults.outputUri

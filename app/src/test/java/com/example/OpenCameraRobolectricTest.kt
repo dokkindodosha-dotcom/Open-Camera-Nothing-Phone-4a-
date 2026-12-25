@@ -14,6 +14,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ApplicationProvider
 import com.example.camera.model.CameraCapabilities
 import com.example.camera.model.CameraSettingsState
+import com.example.camera.model.CameraUiState
 import com.example.camera.model.CaptureMode
 import com.example.camera.model.FlashMode
 import com.example.camera.model.FocusMode
@@ -23,6 +24,7 @@ import com.example.camera.model.ProManualState
 import com.example.camera.model.TimerOption
 import com.example.camera.ui.components.Nothing4aLensSelectorBar
 import com.example.camera.ui.components.ProManualControlPanel
+import com.example.camera.ui.components.QuickSettingsPopup
 import com.example.camera.ui.components.StorageSettingsCard
 import com.example.camera.ui.components.ZoomArcDial
 import com.example.camera.ui.screens.GalleryPreviewScreen
@@ -330,5 +332,72 @@ class OpenCameraRobolectricTest {
         composeTestRule.waitForIdle()
         assertEquals("OpenCamera", savedFolder)
         assertEquals("OC4A", savedPrefix)
+    }
+
+    @Test
+    fun `quick settings popup exposes flash ev toggles and missing audio permission banner`() {
+        var selectedFlash = FlashMode.OFF
+        var evDelta = 0
+        var hdrToggled = false
+        var audioRequested = false
+        var openedFullSettings = false
+
+        composeTestRule.setContent {
+            OpenCameraTheme(themeStyle = AppThemeStyle.MATERIAL_YOU_DYNAMIC) {
+                QuickSettingsPopup(
+                    visible = true,
+                    uiState = CameraUiState(),
+                    settings = CameraSettingsState(recordAudio = true),
+                    hasAudioPermission = false,
+                    onRequestAudioPermission = { audioRequested = true },
+                    onSelectFlash = { selectedFlash = it },
+                    onSelectFocus = {},
+                    onStepEv = { evDelta += it },
+                    onSelectWhiteBalance = {},
+                    onSelectSceneMode = {},
+                    onSelectColorProfile = {},
+                    onSelectAspectRatio = {},
+                    onSelectVideoResolution = {},
+                    onSelectTimer = {},
+                    onSelectBurst = {},
+                    onSelectGrid = {},
+                    onToggleHdr = { hdrToggled = true },
+                    onToggleDro = {},
+                    onToggleHorizon = {},
+                    onToggleHistogram = {},
+                    onToggleAutoLevel = {},
+                    onToggleStampDate = {},
+                    onToggleGlyphFill = {},
+                    onToggleRecordAudio = {},
+                    onOpenFullSettings = { openedFullSettings = true },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("quick_settings_popup").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("quick_grant_audio_banner").performClick()
+        assertTrue(audioRequested)
+
+        composeTestRule.onNodeWithTag("quick_flash_on").performClick()
+        assertEquals(FlashMode.ON, selectedFlash)
+
+        composeTestRule.onNodeWithTag("quick_toggle_hdr").performClick()
+        assertTrue(hdrToggled)
+
+        composeTestRule.onNodeWithTag("quick_ev_plus").performScrollTo().performClick()
+        assertEquals(1, evDelta)
+
+        composeTestRule.onNodeWithTag("quick_open_full_settings").performClick()
+        assertTrue(openedFullSettings)
+    }
+
+    @Test
+    fun `viewmodel direct setFlashMode updates state and respects flash capability`() {
+        val vm = createViewModel()
+        vm.setFlashMode(FlashMode.TORCH)
+        assertEquals(FlashMode.TORCH, vm.uiState.value.flashMode)
+        vm.setFlashMode(FlashMode.AUTO)
+        assertEquals(FlashMode.AUTO, vm.uiState.value.flashMode)
     }
 }

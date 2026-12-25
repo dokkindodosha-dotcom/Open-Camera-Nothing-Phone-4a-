@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,7 +85,12 @@ fun SettingsScreen(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var showResetDialog by remember { mutableStateOf(false) }
-    var stampTextDraft by remember(settings.stampCustomText) { mutableStateOf(settings.stampCustomText) }
+    var stampTextDraft by remember { mutableStateOf(settings.stampCustomText) }
+    LaunchedEffect(settings.stampCustomText) {
+        if (settings.stampCustomText.isEmpty() && stampTextDraft.isNotEmpty()) {
+            stampTextDraft = ""
+        }
+    }
 
     Scaffold(
         modifier = Modifier

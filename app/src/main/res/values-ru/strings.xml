@@ -3,6 +3,9 @@
     <string name="permission_camera_title">Требуется доступ к камере</string>
     <string name="permission_camera_rationale">Open Camera необходим доступ к камере для живого видоискателя, съёмки фото и управления объективами Nothing Phone (4a).</string>
     <string name="permission_grant_action">Разрешить камеру</string>
+    <string name="permission_open_settings">Настройки приложения</string>
+    <string name="permission_audio_rationale">Для записи звука в видео нужен доступ к микрофону.</string>
+    <string name="permission_grant_short">Разрешить</string>
 
     <!-- Modes -->
     <string name="mode_photo">ФОТО</string>
@@ -30,6 +33,7 @@
     <string name="cd_share_item">Поделиться %1$s</string>
     <string name="cd_zoom_dial">Открыть круговую шкалу зума</string>
     <string name="cd_close_zoom_dial">Закрыть круговую шкалу зума</string>
+    <string name="cd_quick_settings">Открыть быстрые настройки</string>
 
     <!-- Common -->
     <string name="action_dismiss">Закрыть</string>
@@ -226,4 +230,20 @@
     <string name="action_reset">Сбросить</string>
     <string name="action_cancel">Отмена</string>
     <string name="action_save">Сохранить</string>
+
+    <!-- Quick Settings Popup -->
+    <string name="quick_settings_title">Быстрые настройки</string>
+    <string name="quick_all_settings">Все</string>
+    <string name="quick_label_flash">Вспышка</string>
+    <string name="quick_label_toggles">Быстрые переключатели</string>
+    <string name="quick_label_ev">Экспозиция (EV)</string>
+    <string name="quick_label_focus">Режим фокуса</string>
+    <string name="quick_label_wb">Баланс белого</string>
+    <string name="quick_toggle_dro">DRO</string>
+    <string name="quick_toggle_level">Уровень</string>
+    <string name="quick_toggle_hist">Гистогр.</string>
+    <string name="quick_toggle_autolevel">Автоуров.</string>
+    <string name="quick_toggle_stamp">Штамп</string>
+    <string name="quick_toggle_glyph">Glyph</string>
+    <string name="quick_toggle_audio">Звук</string>
 </resources>

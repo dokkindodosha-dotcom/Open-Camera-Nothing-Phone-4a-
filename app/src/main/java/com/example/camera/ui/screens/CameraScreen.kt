@@ -1,7 +1,10 @@
 package com.example.camera.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
@@ -33,11 +36,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.FlashAuto
 import androidx.compose.material.icons.filled.FlashOff
@@ -55,7 +58,6 @@ import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.GridOff
 import androidx.compose.material.icons.outlined.HdrOff
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
@@ -63,6 +65,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -91,6 +94,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.example.R
@@ -111,6 +116,7 @@ import com.example.camera.ui.components.HorizonLevelOverlay
 import com.example.camera.ui.components.LiveHistogramCard
 import com.example.camera.ui.components.Nothing4aLensSelectorBar
 import com.example.camera.ui.components.ProManualControlPanel
+import com.example.camera.ui.components.QuickSettingsPopup
 import com.example.camera.ui.components.TelemetryHudBanner
 import com.example.camera.ui.components.ZoomArcDial
 import com.example.camera.ui.components.ZoomIndicatorPill
@@ -137,18 +143,77 @@ fun CameraScreen(
                 PackageManager.PERMISSION_GRANTED
         )
     }
+    var hasAudioPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var hasPromptedAudioInVideo by remember { mutableStateOf(false) }
+    var isQuickSettingsOpen by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) { results ->
-        hasCameraPermission = results[Manifest.permission.CAMERA] == true
+        hasCameraPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA,
+        ) == PackageManager.PERMISSION_GRANTED || results[Manifest.permission.CAMERA] == true
+        hasAudioPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED || results[Manifest.permission.RECORD_AUDIO] == true
+    }
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasAudioPermission = granted
+    }
+
+    // Re-check permissions when returning from Android App Settings
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasCameraPermission = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.CAMERA,
+                ) == PackageManager.PERMISSION_GRANTED
+                hasAudioPermission = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.RECORD_AUDIO,
+                ) == PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(Unit) {
-        if (!hasCameraPermission) {
-            permissionLauncher.launch(
-                arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-            )
+        val missing = buildList {
+            if (!hasCameraPermission) add(Manifest.permission.CAMERA)
+            if (!hasAudioPermission) add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (missing.isNotEmpty()) {
+            permissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    LaunchedEffect(uiState.captureMode, hasAudioPermission, settings.recordAudio) {
+        if (uiState.captureMode == CaptureMode.VIDEO &&
+            settings.recordAudio &&
+            hasCameraPermission &&
+            !hasAudioPermission &&
+            !hasPromptedAudioInVideo
+        ) {
+            hasPromptedAudioInVideo = true
+            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    LaunchedEffect(uiState.isRecording) {
+        if (uiState.isRecording && isQuickSettingsOpen) {
+            isQuickSettingsOpen = false
         }
     }
 
@@ -163,6 +228,15 @@ fun CameraScreen(
                     permissionLauncher.launch(
                         arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
                     )
+                },
+                onOpenAppSettings = {
+                    runCatching {
+                        val intent = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null),
+                        )
+                        context.startActivity(intent)
+                    }
                 },
             )
         } else {
@@ -191,7 +265,9 @@ fun CameraScreen(
                 settings.nothing4aProfileEnabled,
                 hasCameraPermission,
             ) {
-                viewModel.bindCamera(lifecycleOwner, previewView)
+                if (!latestIsRecording) {
+                    viewModel.bindCamera(lifecycleOwner, previewView)
+                }
             }
 
             // Optional maximum screen brightness during viewfinder (classic Open Camera feature)
@@ -433,14 +509,14 @@ fun CameraScreen(
                     }
 
                     IconButton(
-                        onClick = { viewModel.toggleGlyphFill() },
-                        modifier = Modifier.testTag("glyph_fill_button"),
+                        onClick = { isQuickSettingsOpen = !isQuickSettingsOpen },
+                        modifier = Modifier.testTag("quick_settings_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.WbSunny,
-                            contentDescription = stringResource(R.string.cd_glyph_fill),
-                            tint = if (settings.glyphFillEnabled) {
-                                MaterialTheme.colorScheme.tertiary
+                            imageVector = Icons.Filled.DashboardCustomize,
+                            contentDescription = stringResource(R.string.cd_quick_settings),
+                            tint = if (isQuickSettingsOpen) {
+                                MaterialTheme.colorScheme.primary
                             } else {
                                 Color.White
                             },
@@ -448,7 +524,10 @@ fun CameraScreen(
                     }
 
                     IconButton(
-                        onClick = onOpenSettings,
+                        onClick = {
+                            isQuickSettingsOpen = false
+                            onOpenSettings()
+                        },
                         modifier = Modifier.testTag("settings_button"),
                     ) {
                         Icon(
@@ -458,6 +537,41 @@ fun CameraScreen(
                         )
                     }
                 }
+
+                QuickSettingsPopup(
+                    visible = isQuickSettingsOpen,
+                    uiState = uiState,
+                    settings = settings,
+                    hasAudioPermission = hasAudioPermission,
+                    onRequestAudioPermission = {
+                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                    onSelectFlash = { viewModel.setFlashMode(it) },
+                    onSelectFocus = { viewModel.updateFocusMode(it) },
+                    onStepEv = { delta -> viewModel.updateEv(uiState.proState.evIndex + delta) },
+                    onSelectWhiteBalance = { viewModel.updateWhiteBalance(it) },
+                    onSelectSceneMode = { viewModel.setSceneMode(it) },
+                    onSelectColorProfile = { viewModel.setColorProfile(it) },
+                    onSelectAspectRatio = { viewModel.setAspectRatio(it) },
+                    onSelectVideoResolution = { viewModel.setVideoResolution(it) },
+                    onSelectTimer = { viewModel.setTimerOption(it) },
+                    onSelectBurst = { viewModel.setBurstCount(it) },
+                    onSelectGrid = { viewModel.setGridOverlay(it) },
+                    onToggleHdr = { viewModel.toggleHdr() },
+                    onToggleDro = { viewModel.toggleDro() },
+                    onToggleHorizon = { viewModel.toggleHorizonLevel() },
+                    onToggleHistogram = { viewModel.toggleHistogram() },
+                    onToggleAutoLevel = { viewModel.toggleAutoLevelPhotos() },
+                    onToggleStampDate = { viewModel.toggleStampDateTime() },
+                    onToggleGlyphFill = { viewModel.toggleGlyphFill() },
+                    onToggleRecordAudio = { viewModel.toggleRecordAudio() },
+                    onOpenFullSettings = {
+                        isQuickSettingsOpen = false
+                        onOpenSettings()
+                    },
+                    onDismiss = { isQuickSettingsOpen = false },
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
 
                 if (settings.showTelemetryHud) {
                     val activeStop = uiState.availableLensStops.minByOrNull {
@@ -894,7 +1008,10 @@ private fun OpenCameraShutterButton(
 }
 
 @Composable
-private fun CameraPermissionPrompt(onGrantClick: () -> Unit) {
+private fun CameraPermissionPrompt(
+    onGrantClick: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -944,6 +1061,13 @@ private fun CameraPermissionPrompt(onGrantClick: () -> Unit) {
                     modifier = Modifier.testTag("grant_camera_permission_button"),
                 ) {
                     Text(stringResource(R.string.permission_grant_action))
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                TextButton(
+                    onClick = onOpenAppSettings,
+                    modifier = Modifier.testTag("open_app_settings_button"),
+                ) {
+                    Text(stringResource(R.string.permission_open_settings))
                 }
             }
         }

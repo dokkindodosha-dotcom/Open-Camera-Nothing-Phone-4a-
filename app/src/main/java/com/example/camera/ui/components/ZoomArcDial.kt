@@ -45,8 +45,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -98,6 +96,18 @@ fun ZoomArcDial(
     val activeLabelColor = Color.White
     val dialGlass = Color.Black.copy(alpha = 0.78f)
     val rimColor = Color.White.copy(alpha = 0.16f)
+
+    val measuredTickLabels = remember(ticks, labelStyle, activeLabelColor) {
+        ticks.mapNotNull { tick ->
+            val label = tick.label
+            if (tick.isMajor && label != null) {
+                tick.zoomRatio to textMeasurer.measure(
+                    text = label,
+                    style = labelStyle.copy(color = activeLabelColor),
+                )
+            } else null
+        }.toMap()
+    }
 
     val zoomText = if (currentZoom >= 10f) {
         String.format(Locale.US, "%.0f×", currentZoom)
@@ -199,20 +209,17 @@ fun ZoomArcDial(
                         cap = StrokeCap.Round,
                     )
 
-                    if (tick.isMajor && tick.label != null && abs(angleDeg) < 34f) {
-                        val measured = textMeasurer.measure(
-                            text = tick.label,
-                            style = labelStyle.copy(
-                                color = activeLabelColor.copy(alpha = alpha),
-                            ),
-                        )
-                        drawText(
-                            textLayoutResult = measured,
-                            topLeft = Offset(
-                                x = cx - measured.size.width / 2f,
-                                y = crestY + labelInset,
-                            ),
-                        )
+                    if (tick.isMajor && abs(angleDeg) < 34f) {
+                        measuredTickLabels[tick.zoomRatio]?.let { measured ->
+                            drawText(
+                                textLayoutResult = measured,
+                                alpha = alpha,
+                                topLeft = Offset(
+                                    x = cx - measured.size.width / 2f,
+                                    y = crestY + labelInset,
+                                ),
+                            )
+                        }
                     }
                 }
             }

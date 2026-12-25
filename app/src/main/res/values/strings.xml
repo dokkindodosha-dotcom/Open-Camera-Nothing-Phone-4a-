@@ -3,6 +3,9 @@
     <string name="permission_camera_title">Camera Access Required</string>
     <string name="permission_camera_rationale">Open Camera needs camera access to render the live viewfinder, capture photos, and control Nothing Phone (4a) optical lenses.</string>
     <string name="permission_grant_action">Allow Camera</string>
+    <string name="permission_open_settings">Open App Settings</string>
+    <string name="permission_audio_rationale">Microphone permission is needed to record audio with video.</string>
+    <string name="permission_grant_short">Allow</string>
 
     <!-- Modes -->
     <string name="mode_photo">PHOTO</string>
@@ -30,6 +33,7 @@
     <string name="cd_share_item">Share %1$s</string>
     <string name="cd_zoom_dial">Open precision zoom dial</string>
     <string name="cd_close_zoom_dial">Close precision zoom dial</string>
+    <string name="cd_quick_settings">Open quick settings</string>
 
     <!-- Common -->
     <string name="action_dismiss">Dismiss</string>
@@ -226,4 +230,20 @@
     <string name="action_reset">Reset</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_save">Save</string>
+
+    <!-- Quick Settings Popup -->
+    <string name="quick_settings_title">Quick Settings</string>
+    <string name="quick_all_settings">All Settings</string>
+    <string name="quick_label_flash">Flash</string>
+    <string name="quick_label_toggles">Quick Toggles</string>
+    <string name="quick_label_ev">Exposure (EV)</string>
+    <string name="quick_label_focus">Focus Mode</string>
+    <string name="quick_label_wb">White Balance</string>
+    <string name="quick_toggle_dro">DRO</string>
+    <string name="quick_toggle_level">Level</string>
+    <string name="quick_toggle_hist">Hist</string>
+    <string name="quick_toggle_autolevel">Auto-Level</string>
+    <string name="quick_toggle_stamp">Stamp</string>
+    <string name="quick_toggle_glyph">Glyph</string>
+    <string name="quick_toggle_audio">Audio</string>
 </resources>

@@ -67,6 +67,13 @@ object StorageHelper {
         }.getOrNull()
     }
 
+    fun deleteSafDocumentIfExists(context: Context, uri: Uri?) {
+        if (uri == null || uri == Uri.EMPTY) return
+        runCatching {
+            DocumentsContract.deleteDocument(context.contentResolver, uri)
+        }
+    }
+
     fun needsPhotoPostProcessing(
         settings: CameraSettingsState,
         rollDegrees: Float,
@@ -88,7 +95,7 @@ object StorageHelper {
     ) {
         if (!needsPhotoPostProcessing(settings, rollDegrees, isFrontCamera)) return
 
-        runCatching {
+        try {
             val orientation = context.contentResolver.openInputStream(uri)?.use { stream ->
                 ExifInterface(stream).getAttributeInt(
                     ExifInterface.TAG_ORIENTATION,
@@ -96,48 +103,75 @@ object StorageHelper {
                 )
             } ?: ExifInterface.ORIENTATION_NORMAL
 
+            val decodeOpts = BitmapFactory.Options().apply {
+                inMutable = true
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
             val sourceBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream)
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
             } ?: return
 
             val matrix = Matrix()
+            var needsMatrix = false
             when (orientation) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                ExifInterface.ORIENTATION_ROTATE_90 -> {
+                    matrix.postRotate(90f)
+                    needsMatrix = true
+                }
+                ExifInterface.ORIENTATION_ROTATE_180 -> {
+                    matrix.postRotate(180f)
+                    needsMatrix = true
+                }
+                ExifInterface.ORIENTATION_ROTATE_270 -> {
+                    matrix.postRotate(270f)
+                    needsMatrix = true
+                }
             }
             if (isFrontCamera && settings.mirrorFrontPhoto) {
                 matrix.postScale(-1f, 1f)
+                needsMatrix = true
             }
             if (settings.autoLevelPhotos && abs(rollDegrees) >= 0.8f) {
                 matrix.postRotate(-rollDegrees)
+                needsMatrix = true
             }
 
-            var transformed = Bitmap.createBitmap(
-                sourceBitmap,
-                0,
-                0,
-                sourceBitmap.width,
-                sourceBitmap.height,
-                matrix,
-                true,
-            )
-            if (transformed !== sourceBitmap) {
-                sourceBitmap.recycle()
+            var transformed = if (needsMatrix) {
+                val created = Bitmap.createBitmap(
+                    sourceBitmap,
+                    0,
+                    0,
+                    sourceBitmap.width,
+                    sourceBitmap.height,
+                    matrix,
+                    true,
+                )
+                if (created !== sourceBitmap) {
+                    sourceBitmap.recycle()
+                }
+                created
+            } else {
+                sourceBitmap
             }
 
             if (settings.stampDateTime || settings.stampCustomText.isNotBlank()) {
-                val mutable = transformed.copy(Bitmap.Config.ARGB_8888, true)
-                if (mutable !== transformed) transformed.recycle()
-                transformed = mutable
+                if (!transformed.isMutable) {
+                    val mutable = transformed.copy(Bitmap.Config.ARGB_8888, true)
+                    if (mutable !== transformed) transformed.recycle()
+                    transformed = mutable
+                }
                 drawStamp(transformed, settings)
             }
 
             val quality = settings.jpegQuality.coerceIn(60, 100)
-            context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+            val stream = runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+                ?: runCatching { context.contentResolver.openOutputStream(uri, "w") }.getOrNull()
+            stream?.use { out ->
                 transformed.compress(Bitmap.CompressFormat.JPEG, quality, out)
             }
             transformed.recycle()
+        } catch (_: Throwable) {
+            // Protect camera process against OOM or provider restrictions on high-MP captures
         }
     }
 
