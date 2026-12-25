@@ -1,0 +1,815 @@
+package com.example.camera.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.FlashAuto
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.HdrOn
+import androidx.compose.material.icons.filled.Highlight
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.GridOff
+import androidx.compose.material.icons.outlined.HdrOff
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.Button
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.compose.AsyncImage
+import com.example.R
+import com.example.camera.model.AspectRatioOption
+import com.example.camera.model.CameraSettingsState
+import com.example.camera.model.CameraUiState
+import com.example.camera.model.CaptureMode
+import com.example.camera.model.FlashMode
+import com.example.camera.model.GridOverlay
+import com.example.camera.model.TimerOption
+import com.example.camera.ui.components.CompositionGridOverlay
+import com.example.camera.ui.components.CountdownOverlay
+import com.example.camera.ui.components.FocusReticleOverlay
+import com.example.camera.ui.components.GlyphFillBorderOverlay
+import com.example.camera.ui.components.HorizonLevelOverlay
+import com.example.camera.ui.components.LiveHistogramCard
+import com.example.camera.ui.components.Nothing4aLensSelectorBar
+import com.example.camera.ui.components.ProManualControlPanel
+import com.example.camera.ui.components.TelemetryHudBanner
+import com.example.camera.viewmodel.OpenCameraViewModel
+import java.util.Locale
+import kotlin.math.abs
+
+@Composable
+fun CameraScreen(
+    uiState: CameraUiState,
+    settings: CameraSettingsState,
+    viewModel: OpenCameraViewModel,
+    onOpenSettings: () -> Unit,
+    onOpenGallery: () -> Unit,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val haptics = LocalHapticFeedback.current
+
+    var hasCameraPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results ->
+        hasCameraPermission = results[Manifest.permission.CAMERA] == true
+    }
+
+    LaunchedEffect(Unit) {
+        if (!hasCameraPermission) {
+            permissionLauncher.launch(
+                arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+            )
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+    ) {
+        if (!hasCameraPermission) {
+            CameraPermissionPrompt(
+                onGrantClick = {
+                    permissionLauncher.launch(
+                        arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+                    )
+                },
+            )
+        } else {
+            val previewView = remember {
+                PreviewView(context).apply {
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                }
+            }
+
+            val latestIsRecording by rememberUpdatedState(uiState.isRecording)
+
+            // Rebind CameraX whenever lens facing, capture mode, aspect ratio, color profile, or device profile changes
+            LaunchedEffect(
+                uiState.lensFacing,
+                uiState.captureMode,
+                settings.aspectRatio,
+                settings.videoResolution,
+                settings.stabilizationEnabled,
+                settings.hdrEnabled,
+                settings.droEnabled,
+                settings.colorProfile,
+                settings.nothing4aProfileEnabled,
+                hasCameraPermission,
+            ) {
+                viewModel.bindCamera(lifecycleOwner, previewView)
+            }
+
+            DisposableEffect(lifecycleOwner) {
+                onDispose {
+                    if (latestIsRecording) viewModel.stopRecording()
+                }
+            }
+
+            // Viewfinder container respecting aspect ratio and available bounds (safe in portrait, landscape & tablets)
+            val previewAspect = when {
+                uiState.captureMode == CaptureMode.VIDEO -> 9f / 16f
+                settings.aspectRatio == AspectRatioOption.RATIO_16_9 -> 9f / 16f
+                else -> 3f / 4f
+            }
+
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                val containerAspect = if (maxHeight > 0.dp) maxWidth / maxHeight else previewAspect
+                val previewSizeModifier = if (containerAspect > previewAspect) {
+                    Modifier
+                        .height(maxHeight)
+                        .aspectRatio(previewAspect)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(previewAspect)
+                }
+
+                Box(
+                    modifier = previewSizeModifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .pointerInput(uiState.zoomRatio, uiState.capabilities) {
+                            detectTransformGestures { _, _, zoomChange, _ ->
+                                if (abs(zoomChange - 1f) > 0.005f) {
+                                    viewModel.setZoomRatio(uiState.zoomRatio * zoomChange)
+                                }
+                            }
+                        }
+                        .pointerInput(previewView) {
+                            detectTapGestures(
+                                onTap = { offset ->
+                                    viewModel.tapToFocus(previewView, offset.x, offset.y, lockAeAf = false)
+                                },
+                                onLongPress = { offset ->
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    viewModel.tapToFocus(previewView, offset.x, offset.y, lockAeAf = true)
+                                },
+                            )
+                        },
+                ) {
+                    AndroidView(
+                        factory = { previewView },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
+                    CompositionGridOverlay(gridOverlay = settings.gridOverlay)
+
+                    FocusReticleOverlay(indicator = uiState.focusTapIndicator)
+
+                    HorizonLevelOverlay(
+                        rollDegrees = uiState.rollAngleDegrees,
+                        isLevelAligned = uiState.isLevelAligned,
+                        visible = settings.showHorizonLevel,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+
+                    GlyphFillBorderOverlay(
+                        enabled = settings.glyphFillEnabled,
+                        warmth = settings.glyphFillWarmth,
+                    )
+
+                    if (settings.showHistogram && uiState.captureMode != CaptureMode.VIDEO) {
+                        LiveHistogramCard(
+                            bins = uiState.histogramBins,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(12.dp),
+                        )
+                    }
+
+                    CountdownOverlay(
+                        secondsRemaining = uiState.countdownRemainingSeconds,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
+            }
+
+            // Top gradient + Open Camera quick bar
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent),
+                        )
+                    )
+                    .statusBarsPadding()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    IconButton(
+                        onClick = { viewModel.cycleFlashMode() },
+                        modifier = Modifier.testTag("flash_button"),
+                    ) {
+                        Icon(
+                            imageVector = when (uiState.flashMode) {
+                                FlashMode.OFF -> Icons.Filled.FlashOff
+                                FlashMode.AUTO -> Icons.Filled.FlashAuto
+                                FlashMode.ON -> Icons.Filled.FlashOn
+                                FlashMode.TORCH -> Icons.Filled.Highlight
+                            },
+                            contentDescription = stringResource(R.string.cd_flash),
+                            tint = if (uiState.flashMode == FlashMode.TORCH) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                Color.White
+                            },
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { viewModel.toggleHdr() },
+                        modifier = Modifier.testTag("hdr_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (settings.hdrEnabled) Icons.Filled.HdrOn else Icons.Outlined.HdrOff,
+                            contentDescription = stringResource(R.string.cd_hdr),
+                            tint = if (settings.hdrEnabled) MaterialTheme.colorScheme.secondary else Color.White,
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { viewModel.cycleTimerOption() },
+                        modifier = Modifier.testTag("timer_button"),
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Timer,
+                                contentDescription = stringResource(R.string.cd_timer),
+                                tint = if (settings.timerOption != TimerOption.OFF) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    Color.White
+                                },
+                                modifier = Modifier.size(if (settings.timerOption != TimerOption.OFF) 18.dp else 24.dp),
+                            )
+                            if (settings.timerOption != TimerOption.OFF) {
+                                Text(
+                                    text = settings.timerOption.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+
+                    IconButton(
+                        onClick = { viewModel.cycleGridOverlay() },
+                        modifier = Modifier.testTag("grid_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (settings.gridOverlay != GridOverlay.NONE) {
+                                Icons.Filled.GridOn
+                            } else {
+                                Icons.Outlined.GridOff
+                            },
+                            contentDescription = stringResource(R.string.cd_grid),
+                            tint = if (settings.gridOverlay != GridOverlay.NONE) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                Color.White
+                            },
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { viewModel.toggleGlyphFill() },
+                        modifier = Modifier.testTag("glyph_fill_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.WbSunny,
+                            contentDescription = "Toggle Glyph fill light",
+                            tint = if (settings.glyphFillEnabled) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                Color.White
+                            },
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.testTag("settings_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = stringResource(R.string.cd_settings),
+                            tint = Color.White,
+                        )
+                    }
+                }
+
+                if (settings.showTelemetryHud) {
+                    val activeStop = uiState.availableLensStops.minByOrNull {
+                        abs(it.zoomRatio - uiState.zoomRatio)
+                    }
+                    TelemetryHudBanner(
+                        deviceLabel = uiState.capabilities.deviceDisplayName,
+                        activeLensSpec = activeStop?.sensorSpec ?: "50MP GN9 OIS",
+                        aspectLabel = if (uiState.captureMode == CaptureMode.VIDEO) {
+                            settings.videoResolution.shortLabel
+                        } else {
+                            settings.aspectRatio.label
+                        },
+                        hdrActive = settings.hdrEnabled,
+                        colorProfileLabel = settings.colorProfile.shortLabel,
+                        iso = uiState.proState.iso,
+                        evIndex = uiState.proState.evIndex,
+                        evStep = uiState.capabilities.exposureStep,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+
+                // Recording duration badge or transient status banner
+                AnimatedVisibility(
+                    visible = uiState.isRecording || uiState.statusBanner != null,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(top = 8.dp),
+                ) {
+                    if (uiState.isRecording) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiary,
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.FiberManualRecord,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                                Text(
+                                    text = formatDuration(uiState.recordingDurationSeconds),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                    } else if (uiState.statusBanner != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Text(
+                                text = uiState.statusBanner,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Bottom control dock
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)),
+                        )
+                    )
+                    .navigationBarsPadding()
+                    .padding(bottom = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Nothing4aLensSelectorBar(
+                    lensStops = uiState.availableLensStops,
+                    currentZoom = uiState.zoomRatio,
+                    maxZoom = uiState.capabilities.maxZoom,
+                    onSelectZoom = { viewModel.setZoomRatio(it) },
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                ProManualControlPanel(
+                    visible = uiState.isProPanelExpanded && uiState.captureMode != CaptureMode.VIDEO,
+                    proState = uiState.proState,
+                    capabilities = uiState.capabilities,
+                    glyphFillEnabled = settings.glyphFillEnabled,
+                    glyphWarmth = settings.glyphFillWarmth,
+                    onUpdateEv = { viewModel.updateEv(it) },
+                    onUpdateIso = { viewModel.updateIso(it) },
+                    onUpdateShutter = { viewModel.updateShutterSpeed(it) },
+                    onUpdateFocusMode = { mode, dist -> viewModel.updateFocusMode(mode, dist) },
+                    onUpdateWhiteBalance = { viewModel.updateWhiteBalance(it) },
+                    onSetGlyphWarmth = { viewModel.setGlyphWarmth(it) },
+                    onResetPro = { viewModel.resetProControls() },
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Capture Mode Strip
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CaptureMode.entries.forEach { mode ->
+                        val selected = uiState.captureMode == mode
+                        Surface(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.setCaptureMode(mode)
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                Color.Transparent
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("mode_${mode.name.lowercase()}"),
+                        ) {
+                            Text(
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    Color.White.copy(alpha = 0.72f)
+                                },
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Main Shutter Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    // Recent Capture Thumbnail / Gallery Button
+                    Surface(
+                        onClick = onOpenGallery,
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .size(54.dp)
+                            .border(1.5.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                            .testTag("gallery_button"),
+                    ) {
+                        val lastItem = uiState.lastCapturedItem
+                        if (lastItem != null) {
+                            AsyncImage(
+                                model = lastItem.uri,
+                                contentDescription = stringResource(R.string.cd_gallery),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.PhotoLibrary,
+                                    contentDescription = stringResource(R.string.cd_gallery),
+                                    tint = Color.White,
+                                )
+                            }
+                        }
+                    }
+
+                    // Dual-Ring Tactile Shutter Button
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        if (uiState.isRecording) {
+                            Surface(
+                                onClick = { viewModel.togglePauseRecording() },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .size(50.dp)
+                                    .testTag("pause_recording_button"),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (uiState.isRecordingPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                                        contentDescription = "Pause or resume recording",
+                                        tint = Color.White,
+                                    )
+                                }
+                            }
+                        }
+
+                        OpenCameraShutterButton(
+                            captureMode = uiState.captureMode,
+                            isRecording = uiState.isRecording,
+                            isCapturing = uiState.isCapturing,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                viewModel.onShutterPressed()
+                            },
+                        )
+                    }
+
+                    // Right Action Cluster: Pro Tune + Camera Switch
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (uiState.captureMode != CaptureMode.VIDEO) {
+                            IconButton(
+                                onClick = { viewModel.toggleProPanel() },
+                                modifier = Modifier.testTag("pro_tune_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Tune,
+                                    contentDescription = stringResource(R.string.cd_pro_controls),
+                                    tint = if (uiState.isProPanelExpanded) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        Color.White
+                                    },
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.switchCamera()
+                            },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                            modifier = Modifier
+                                .size(50.dp)
+                                .testTag("switch_camera_button"),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Cameraswitch,
+                                    contentDescription = stringResource(R.string.cd_switch_camera),
+                                    tint = Color.White,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Error dialog pill if hardware reports an issue
+        uiState.errorMessage?.let { errorMsg ->
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(24.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = errorMsg,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = { viewModel.clearError() },
+                        modifier = Modifier.testTag("error_dismiss_button"),
+                    ) {
+                        Text("Dismiss")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OpenCameraShutterButton(
+    captureMode: CaptureMode,
+    isRecording: Boolean,
+    isCapturing: Boolean,
+    onClick: () -> Unit,
+) {
+    val innerColor by animateColorAsState(
+        targetValue = when {
+            isRecording -> MaterialTheme.colorScheme.tertiary
+            captureMode == CaptureMode.VIDEO -> MaterialTheme.colorScheme.tertiary
+            captureMode == CaptureMode.HIRES_50MP -> MaterialTheme.colorScheme.secondary
+            isCapturing -> Color.White.copy(alpha = 0.55f)
+            else -> Color.White
+        },
+        label = "shutter_color",
+    )
+
+    val innerSize by animateDpAsState(
+        targetValue = if (isRecording) 30.dp else 62.dp,
+        label = "shutter_size",
+    )
+
+    val innerRadius by animateDpAsState(
+        targetValue = if (isRecording) 8.dp else 31.dp,
+        label = "shutter_radius",
+    )
+
+    val contentDesc = when {
+        captureMode == CaptureMode.VIDEO && isRecording -> stringResource(R.string.cd_record_stop)
+        captureMode == CaptureMode.VIDEO -> stringResource(R.string.cd_record_start)
+        else -> stringResource(R.string.cd_shutter)
+    }
+
+    Box(
+        modifier = Modifier
+            .size(80.dp)
+            .clip(CircleShape)
+            .border(3.5.dp, Color.White.copy(alpha = 0.92f), CircleShape)
+            .clickable(onClick = onClick)
+            .testTag("shutter_button"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(innerSize)
+                .clip(RoundedCornerShape(innerRadius))
+                .background(innerColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isRecording) {
+                Icon(
+                    imageVector = Icons.Filled.Stop,
+                    contentDescription = contentDesc,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraPermissionPrompt(onGrantClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        ElevatedCard(
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(64.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.CameraAlt,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(30.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.permission_camera_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.permission_camera_rationale),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                Button(
+                    onClick = onGrantClick,
+                    modifier = Modifier.testTag("grant_camera_permission_button"),
+                ) {
+                    Text(stringResource(R.string.permission_grant_action))
+                }
+            }
+        }
+    }
+}
+
+private fun formatDuration(seconds: Long): String {
+    val mins = seconds / 60
+    val secs = seconds % 60
+    return String.format(Locale.US, "%02d:%02d", mins, secs)
+}

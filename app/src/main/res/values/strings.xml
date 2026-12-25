@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">Open Camera</string>
+    <string name="permission_camera_title">Camera Access Required</string>
+    <string name="permission_camera_rationale">Open Camera needs camera access to render the live viewfinder, capture photos, and control Nothing Phone (4a) optical lenses.</string>
+    <string name="permission_grant_action">Allow Camera</string>
+    <string name="mode_photo">PHOTO</string>
+    <string name="mode_video">VIDEO</string>
+    <string name="mode_pro">PRO</string>
+    <string name="mode_portrait">50MP</string>
+    <string name="cd_shutter">Capture photo</string>
+    <string name="cd_record_start">Start video recording</string>
+    <string name="cd_record_stop">Stop video recording</string>
+    <string name="cd_switch_camera">Switch front or rear camera</string>
+    <string name="cd_gallery">Open recent capture</string>
+    <string name="cd_settings">Open Camera settings</string>
+    <string name="cd_flash">Cycle flash and Glyph fill light</string>
+    <string name="cd_pro_controls">Toggle Pro manual controls</string>
+    <string name="cd_hdr">Toggle HDR optimization</string>
+    <string name="cd_grid">Cycle composition grid</string>
+    <string name="cd_timer">Cycle self-timer</string>
+    <string name="cd_level">Toggle horizon level indicator</string>
+    <string name="cd_close">Close</string>
+    <string name="settings_title">Open Camera Settings</string>
+    <string name="settings_nothing_badge">Nothing Phone (4a) Profile Active</string>
+    <string name="gallery_empty_title">No captures yet</string>
+    <string name="gallery_empty_subtitle">Photos and videos captured with Open Camera appear here.</string>
+</resources>

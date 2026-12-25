@@ -1,0 +1,11 @@
+{
+  "name": "Open Camera",
+  "description": "Open Camera redesigned with Material You dynamic theming and tailored Nothing Phone (4a) multi-lens, Pro manual controls, and Glyph fill light optimizations.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
