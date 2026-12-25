@@ -10,6 +10,7 @@ import android.view.Surface
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -17,7 +18,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -635,63 +639,69 @@ fun CameraScreen(
                 CameraCaptureModeStrip(
                     currentMode = uiState.captureMode,
                     onSelectMode = { viewModel.setCaptureMode(it) },
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    CameraGalleryButton(
-                        uiState = uiState,
-                        iconRotationDeg = animatedIconAngle,
-                        onClick = onOpenGallery,
-                    )
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        if (uiState.isRecording) {
-                            CameraPauseButton(
-                                isPaused = uiState.isRecordingPaused,
-                                iconRotationDeg = animatedIconAngle,
-                                onClick = { viewModel.togglePauseRecording() },
-                            )
-                        }
-
-                        OpenCameraShutterButton(
-                            captureMode = uiState.captureMode,
-                            isRecording = uiState.isRecording,
-                            isCapturing = uiState.isCapturing,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                viewModel.onShutterPressed()
-                            },
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (uiState.captureMode != CaptureMode.VIDEO) {
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    trailingControl = if (uiState.captureMode != CaptureMode.VIDEO) {
+                        {
                             CameraProTuneButton(
                                 expanded = uiState.isProPanelExpanded,
                                 iconRotationDeg = animatedIconAngle,
                                 onClick = { viewModel.toggleProPanel() },
                             )
                         }
+                    } else {
+                        null
+                    },
+                )
 
-                        CameraSwitchButton(
-                            iconRotationDeg = animatedIconAngle,
-                            onClick = { viewModel.switchCamera() },
-                        )
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .height(84.dp)
+                        .padding(horizontal = 32.dp),
+                ) {
+                    AnimatedContent(
+                        targetState = uiState.isRecording,
+                        transitionSpec = {
+                            (fadeIn() + scaleIn(initialScale = 0.85f)) togetherWith
+                                (fadeOut() + scaleOut(targetScale = 0.85f))
+                        },
+                        label = "left_slot_swap",
+                        modifier = Modifier.align(Alignment.CenterStart),
+                    ) { recording ->
+                        if (recording) {
+                            CameraPauseButton(
+                                isPaused = uiState.isRecordingPaused,
+                                iconRotationDeg = animatedIconAngle,
+                                onClick = { viewModel.togglePauseRecording() },
+                            )
+                        } else {
+                            CameraGalleryButton(
+                                uiState = uiState,
+                                iconRotationDeg = animatedIconAngle,
+                                onClick = onOpenGallery,
+                            )
+                        }
                     }
+
+                    OpenCameraShutterButton(
+                        captureMode = uiState.captureMode,
+                        isRecording = uiState.isRecording,
+                        isCapturing = uiState.isCapturing,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.onShutterPressed()
+                        },
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+
+                    CameraSwitchButton(
+                        iconRotationDeg = animatedIconAngle,
+                        onClick = { viewModel.switchCamera() },
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    )
                 }
             }
         }

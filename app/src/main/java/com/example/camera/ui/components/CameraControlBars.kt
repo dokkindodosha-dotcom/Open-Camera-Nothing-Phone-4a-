@@ -181,34 +181,60 @@ fun CameraCaptureModeStrip(
     currentMode: CaptureMode,
     onSelectMode: (CaptureMode) -> Unit,
     modifier: Modifier = Modifier,
+    trailingControl: (@Composable () -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
-    Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        modifier = modifier,
+        color = Color.Black.copy(alpha = 0.48f),
+        shape = RoundedCornerShape(28.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        tonalElevation = 2.dp,
     ) {
-        CaptureMode.entries.forEach { mode ->
-            val selected = currentMode == mode
-            Surface(
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSelectMode(mode)
-                },
-                shape = RoundedCornerShape(18.dp),
-                color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("mode_${mode.name.lowercase()}"),
-            ) {
-                Text(
-                    text = stringResource(mode.labelRes()),
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    ),
-                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else Color.White.copy(alpha = 0.72f),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CaptureMode.entries.forEach { mode ->
+                val selected = currentMode == mode
+                Surface(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelectMode(mode)
+                    },
+                    shape = RoundedCornerShape(22.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("mode_${mode.name.lowercase()}"),
+                ) {
+                    Text(
+                        text = stringResource(mode.labelRes()),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            Color.White.copy(alpha = 0.78f)
+                        },
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            if (trailingControl != null) {
+                Box(
+                    modifier = Modifier
+                        .padding(start = 2.dp, end = 2.dp)
+                        .size(width = 1.dp, height = 20.dp)
+                        .background(Color.White.copy(alpha = 0.18f)),
                 )
+                trailingControl()
             }
         }
     }
@@ -219,14 +245,15 @@ fun CameraGalleryButton(
     uiState: CameraUiState,
     iconRotationDeg: Float,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+        border = androidx.compose.foundation.BorderStroke(1.25.dp, Color.White.copy(alpha = 0.34f)),
+        modifier = modifier
             .size(54.dp)
-            .border(1.5.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
             .testTag("gallery_button"),
     ) {
         val lastItem = uiState.lastCapturedItem
@@ -237,6 +264,7 @@ fun CameraGalleryButton(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(54.dp)
+                    .clip(CircleShape)
                     .graphicsLayer { rotationZ = iconRotationDeg },
             )
         } else {
@@ -245,7 +273,9 @@ fun CameraGalleryButton(
                     imageVector = Icons.Outlined.PhotoLibrary,
                     contentDescription = stringResource(R.string.cd_gallery),
                     tint = Color.White,
-                    modifier = Modifier.graphicsLayer { rotationZ = iconRotationDeg },
+                    modifier = Modifier
+                        .size(22.dp)
+                        .graphicsLayer { rotationZ = iconRotationDeg },
                 )
             }
         }
@@ -257,21 +287,32 @@ fun CameraPauseButton(
     isPaused: Boolean,
     iconRotationDeg: Float,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier
-            .size(50.dp)
+        color = if (isPaused) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
+        },
+        border = androidx.compose.foundation.BorderStroke(
+            1.25.dp,
+            if (isPaused) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.34f),
+        ),
+        modifier = modifier
+            .size(54.dp)
             .testTag("pause_recording_button"),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
                 contentDescription = stringResource(R.string.cd_pause_resume),
-                tint = Color.White,
-                modifier = Modifier.graphicsLayer { rotationZ = iconRotationDeg },
+                tint = if (isPaused) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
+                modifier = Modifier
+                    .size(24.dp)
+                    .graphicsLayer { rotationZ = iconRotationDeg },
             )
         }
     }
@@ -282,17 +323,29 @@ fun CameraProTuneButton(
     expanded: Boolean,
     iconRotationDeg: Float,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    IconButton(
+    Surface(
         onClick = onClick,
-        modifier = Modifier.testTag("pro_tune_button"),
+        shape = CircleShape,
+        color = if (expanded) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .testTag("pro_tune_button"),
     ) {
-        Icon(
-            imageVector = Icons.Filled.Tune,
-            contentDescription = stringResource(R.string.cd_pro_controls),
-            tint = if (expanded) MaterialTheme.colorScheme.primary else Color.White,
-            modifier = Modifier.graphicsLayer { rotationZ = iconRotationDeg },
-        )
+        Box(
+            modifier = Modifier.size(38.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Tune,
+                contentDescription = stringResource(R.string.cd_pro_controls),
+                tint = if (expanded) MaterialTheme.colorScheme.onPrimaryContainer else Color.White.copy(alpha = 0.9f),
+                modifier = Modifier
+                    .size(19.dp)
+                    .graphicsLayer { rotationZ = iconRotationDeg },
+            )
+        }
     }
 }
 
@@ -300,6 +353,7 @@ fun CameraProTuneButton(
 fun CameraSwitchButton(
     iconRotationDeg: Float,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
     Surface(
@@ -308,9 +362,10 @@ fun CameraSwitchButton(
             onClick()
         },
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
-        modifier = Modifier
-            .size(50.dp)
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+        border = androidx.compose.foundation.BorderStroke(1.25.dp, Color.White.copy(alpha = 0.34f)),
+        modifier = modifier
+            .size(54.dp)
             .testTag("switch_camera_button"),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -318,7 +373,9 @@ fun CameraSwitchButton(
                 imageVector = Icons.Filled.Cameraswitch,
                 contentDescription = stringResource(R.string.cd_switch_camera),
                 tint = Color.White,
-                modifier = Modifier.graphicsLayer { rotationZ = iconRotationDeg },
+                modifier = Modifier
+                    .size(23.dp)
+                    .graphicsLayer { rotationZ = iconRotationDeg },
             )
         }
     }
@@ -330,6 +387,7 @@ fun OpenCameraShutterButton(
     isRecording: Boolean,
     isCapturing: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val innerColor by animateColorAsState(
         targetValue = when {
@@ -343,12 +401,20 @@ fun OpenCameraShutterButton(
     )
 
     val innerSize by animateDpAsState(
-        targetValue = if (isRecording) 30.dp else 62.dp,
+        targetValue = if (isRecording) 30.dp else 64.dp,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.72f,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+        ),
         label = "shutter_size",
     )
 
     val innerRadius by animateDpAsState(
-        targetValue = if (isRecording) 8.dp else 31.dp,
+        targetValue = if (isRecording) 8.dp else 32.dp,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.72f,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+        ),
         label = "shutter_radius",
     )
 
@@ -359,10 +425,11 @@ fun OpenCameraShutterButton(
     }
 
     Box(
-        modifier = Modifier
-            .size(80.dp)
+        modifier = modifier
+            .size(82.dp)
             .clip(CircleShape)
-            .border(3.5.dp, Color.White.copy(alpha = 0.92f), CircleShape)
+            .background(Color.Black.copy(alpha = 0.28f))
+            .border(3.5.dp, Color.White.copy(alpha = 0.94f), CircleShape)
             .clickable(onClick = onClick)
             .testTag("shutter_button"),
         contentAlignment = Alignment.Center,

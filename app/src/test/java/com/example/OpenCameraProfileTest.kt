@@ -199,4 +199,42 @@ class OpenCameraProfileTest {
         assertEquals(3f / 4f, OrientationUtils.resolvePreviewAspectRatio(3f / 4f, isLandscapeContainer = false), 0.001f)
         assertEquals(9f / 16f, OrientationUtils.resolvePreviewAspectRatio(9f / 16f, isLandscapeContainer = false), 0.001f)
     }
+
+    @Test
+    fun `orientation utils wraps signed angles into negative 180 exclusive to positive 180 inclusive`() {
+        assertEquals(0f, OrientationUtils.wrapSigned180(0f), 0.01f)
+        assertEquals(180f, OrientationUtils.wrapSigned180(180f), 0.01f)
+        assertEquals(180f, OrientationUtils.wrapSigned180(-180f), 0.01f)
+        assertEquals(-170f, OrientationUtils.wrapSigned180(190f), 0.01f)
+        assertEquals(170f, OrientationUtils.wrapSigned180(-190f), 0.01f)
+        assertEquals(90f, OrientationUtils.wrapSigned180(450f), 0.01f)
+    }
+
+    @Test
+    fun `orientation utils computes relative horizon tilt across all four locked orientations`() {
+        // Portrait (ROTATION_0): level=0, CW 10=-10, CCW 10=+10
+        assertEquals(0f, OrientationUtils.relativeHorizonTilt(0f, Surface.ROTATION_0, Surface.ROTATION_0), 0.01f)
+        assertEquals(-10f, OrientationUtils.relativeHorizonTilt(-10f, Surface.ROTATION_0, Surface.ROTATION_0), 0.01f)
+        assertEquals(10f, OrientationUtils.relativeHorizonTilt(10f, Surface.ROTATION_0, Surface.ROTATION_0), 0.01f)
+
+        // Landscape Left (ROTATION_90, icon +90): level=+90, CW 10=+80 -> -10, CCW 10=+100 -> +10
+        assertEquals(0f, OrientationUtils.relativeHorizonTilt(90f, Surface.ROTATION_90, Surface.ROTATION_0), 0.01f)
+        assertEquals(-10f, OrientationUtils.relativeHorizonTilt(80f, Surface.ROTATION_90, Surface.ROTATION_0), 0.01f)
+        assertEquals(10f, OrientationUtils.relativeHorizonTilt(100f, Surface.ROTATION_90, Surface.ROTATION_0), 0.01f)
+
+        // Landscape Right (ROTATION_270, icon -90): level=-90, CW 10=-100 -> -10, CCW 10=-80 -> +10
+        assertEquals(0f, OrientationUtils.relativeHorizonTilt(-90f, Surface.ROTATION_270, Surface.ROTATION_0), 0.01f)
+        assertEquals(-10f, OrientationUtils.relativeHorizonTilt(-100f, Surface.ROTATION_270, Surface.ROTATION_0), 0.01f)
+        assertEquals(10f, OrientationUtils.relativeHorizonTilt(-80f, Surface.ROTATION_270, Surface.ROTATION_0), 0.01f)
+
+        // Upside-Down (ROTATION_180, icon +180): level=±180, CW 10=+170 -> -10, CCW 10=-170 -> +10
+        assertEquals(0f, OrientationUtils.relativeHorizonTilt(180f, Surface.ROTATION_180, Surface.ROTATION_0), 0.01f)
+        assertEquals(0f, OrientationUtils.relativeHorizonTilt(-180f, Surface.ROTATION_180, Surface.ROTATION_0), 0.01f)
+        assertEquals(-10f, OrientationUtils.relativeHorizonTilt(170f, Surface.ROTATION_180, Surface.ROTATION_0), 0.01f)
+        assertEquals(10f, OrientationUtils.relativeHorizonTilt(-170f, Surface.ROTATION_180, Surface.ROTATION_0), 0.01f)
+
+        // Seam crossing near 60 deg CW transition from ROTATION_0 to ROTATION_270 preserves world angle
+        assertEquals(30f, OrientationUtils.relativeHorizonTilt(-60f, Surface.ROTATION_270, Surface.ROTATION_0), 0.01f)
+    }
 }
+

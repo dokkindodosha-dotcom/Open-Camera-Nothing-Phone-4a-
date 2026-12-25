@@ -94,6 +94,30 @@ object OrientationUtils {
     }
 
     /**
+     * Wraps any angle in degrees into (-180°, +180°].
+     */
+    fun wrapSigned180(degrees: Float): Float {
+        var r = ((degrees + 180f) % 360f + 360f) % 360f - 180f
+        if (r <= -180f) r += 360f
+        return r
+    }
+
+    /**
+     * Computes horizon tilt in (-180°, +180°] relative to the current held device orientation.
+     * Matches screen coordinates so rotating the horizon line by +tilt keeps it parallel to
+     * the real-world horizon in portrait (0°), landscape left (90°), upside-down (180°),
+     * and landscape right (270°).
+     */
+    fun relativeHorizonTilt(
+        rawGravityDegrees: Float,
+        deviceRotation: Int,
+        displayRotation: Int,
+    ): Float {
+        val orientationOffset = relativeIconRotationDegrees(deviceRotation, displayRotation)
+        return wrapSigned180(rawGravityDegrees - orientationOffset)
+    }
+
+    /**
      * Returns true when the given angle is within the level alignment tolerance.
      */
     fun isLevelWithin(rollDegrees: Float, toleranceDeg: Float = 1.2f): Boolean =

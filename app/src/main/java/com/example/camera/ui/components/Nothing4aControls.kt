@@ -93,9 +93,10 @@ fun Nothing4aLensSelectorBar(
                 Modifier
             }
         ),
-        color = Color.Black.copy(alpha = 0.62f),
+        color = Color.Black.copy(alpha = 0.48f),
         shape = RoundedCornerShape(28.dp),
-        tonalElevation = 3.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        tonalElevation = 2.dp,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),

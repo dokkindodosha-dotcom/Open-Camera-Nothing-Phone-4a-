@@ -111,21 +111,22 @@ fun HorizonLevelOverlay(
 ) {
     if (!visible) return
 
+    val clampedVisualRoll = rollDegrees.coerceIn(-45f, 45f)
     val animatedRoll by animateFloatAsState(
-        targetValue = rollDegrees,
+        targetValue = clampedVisualRoll,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "horizon_roll",
     )
 
     val alignedColor = MaterialTheme.colorScheme.secondary
-    val offLevelColor = Color.White.copy(alpha = 0.72f)
+    val offLevelColor = Color.White.copy(alpha = 0.78f)
     val activeColor = if (isLevelAligned) alignedColor else offLevelColor
 
-    Box(
+    Column(
         modifier = modifier,
-        contentAlignment = Alignment.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Canvas(modifier = Modifier.size(164.dp, 36.dp)) {
+        Canvas(modifier = Modifier.size(width = 164.dp, height = 34.dp)) {
             val cx = size.width / 2f
             val cy = size.height / 2f
             val wing = 52.dp.toPx()
@@ -133,50 +134,53 @@ fun HorizonLevelOverlay(
 
             // Fixed reference ticks on left and right
             drawLine(
-                color = Color.White.copy(alpha = 0.35f),
+                color = Color.White.copy(alpha = 0.38f),
                 start = Offset(cx - wing - 10.dp.toPx(), cy),
                 end = Offset(cx - wing - 2.dp.toPx(), cy),
-                strokeWidth = 1.5.dp.toPx(),
+                strokeWidth = 1.6.dp.toPx(),
+                cap = StrokeCap.Round,
             )
             drawLine(
-                color = Color.White.copy(alpha = 0.35f),
+                color = Color.White.copy(alpha = 0.38f),
                 start = Offset(cx + wing + 2.dp.toPx(), cy),
                 end = Offset(cx + wing + 10.dp.toPx(), cy),
-                strokeWidth = 1.5.dp.toPx(),
+                strokeWidth = 1.6.dp.toPx(),
+                cap = StrokeCap.Round,
             )
 
-            // Rotating horizon wings
-            rotate(degrees = -animatedRoll, pivot = Offset(cx, cy)) {
+            // Rotating horizon wings (+animatedRoll keeps the line parallel to the real-world horizon)
+            rotate(degrees = animatedRoll, pivot = Offset(cx, cy)) {
                 drawLine(
                     color = activeColor,
                     start = Offset(cx - wing, cy),
                     end = Offset(cx - gap, cy),
                     strokeWidth = if (isLevelAligned) 2.5.dp.toPx() else 1.8.dp.toPx(),
+                    cap = StrokeCap.Round,
                 )
                 drawLine(
                     color = activeColor,
                     start = Offset(cx + gap, cy),
                     end = Offset(cx + wing, cy),
                     strokeWidth = if (isLevelAligned) 2.5.dp.toPx() else 1.8.dp.toPx(),
+                    cap = StrokeCap.Round,
                 )
                 drawCircle(
                     color = activeColor,
-                    radius = 2.5.dp.toPx(),
+                    radius = 2.6.dp.toPx(),
                     center = Offset(cx, cy),
                 )
             }
         }
 
-        if (abs(animatedRoll) >= 0.4f) {
+        if (abs(rollDegrees) >= 0.4f) {
+            val displayAngle = if (abs(rollDegrees) < 0.05f) 0f else rollDegrees
             Text(
-                text = String.format(Locale.US, "%+.1f°", animatedRoll),
-                style = MaterialTheme.typography.labelSmall,
+                text = String.format(Locale.US, "%+.1f°", displayAngle),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = activeColor,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .offset(y = 14.dp)
-                    .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                    .background(Color.Black.copy(alpha = 0.48f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
             )
         }
     }

@@ -1,8 +1,11 @@
 package com.example.camera.viewmodel
 
 import android.app.Application
+import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.view.Display
+import android.view.Surface
 import androidx.annotation.StringRes
 import androidx.camera.core.CameraSelector
 import androidx.camera.view.PreviewView
@@ -23,6 +26,7 @@ import com.example.camera.model.FocusMode
 import com.example.camera.model.FocusTapIndicator
 import com.example.camera.model.GridOverlay
 import com.example.camera.model.MaxVideoDuration
+import com.example.camera.model.OrientationUtils
 import com.example.camera.model.SceneMode
 import com.example.camera.model.TimerOption
 import com.example.camera.model.VideoResolution
@@ -74,27 +78,42 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
     private var zoomJob: Job? = null
     private var zoomHideJob: Job? = null
     private var toneGenerator: ToneGenerator? = null
+    private var lastRawGravityDeg: Float = 0f
+    private var currentDeviceRotation: Int = Surface.ROTATION_0
+    private val displayManager: DisplayManager? =
+        application.getSystemService(DisplayManager::class.java)
 
     init {
+        currentDeviceRotation = currentDisplayRotation()
         refreshFreeStorage()
         viewModelScope.launch {
             horizonMonitor.observeHorizon().collect { reading ->
+                lastRawGravityDeg = reading.rollDegrees
+                val relativeTilt = OrientationUtils.relativeHorizonTilt(
+                    rawGravityDegrees = reading.rollDegrees,
+                    deviceRotation = currentDeviceRotation,
+                    displayRotation = currentDisplayRotation(),
+                )
+                val aligned = OrientationUtils.isLevelWithin(relativeTilt)
                 _uiState.update { current ->
-                    val rollDelta = abs(current.rollAngleDegrees - reading.rollDegrees)
+                    val rollDelta = abs(current.rollAngleDegrees - relativeTilt)
                     val pitchDelta = abs(current.pitchAngleDegrees - reading.pitchDegrees)
-                    if (rollDelta < 0.15f && pitchDelta < 0.3f && current.isLevelAligned == reading.isLevel) {
+                    if (rollDelta < 0.15f && pitchDelta < 0.3f && current.isLevelAligned == aligned) {
                         current
                     } else {
                         current.copy(
-                            rollAngleDegrees = reading.rollDegrees,
+                            rollAngleDegrees = relativeTilt,
                             pitchAngleDegrees = reading.pitchDegrees,
-                            isLevelAligned = reading.isLevel,
+                            isLevelAligned = aligned,
                         )
                     }
                 }
             }
         }
     }
+
+    private fun currentDisplayRotation(): Int =
+        displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
 
     fun refreshFreeStorage() {
         viewModelScope.launch {
@@ -142,7 +161,19 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun updateDeviceRotation(rotation: Int) {
+        currentDeviceRotation = rotation
         engine.updateTargetRotation(rotation)
+        val relativeTilt = OrientationUtils.relativeHorizonTilt(
+            rawGravityDegrees = lastRawGravityDeg,
+            deviceRotation = rotation,
+            displayRotation = currentDisplayRotation(),
+        )
+        _uiState.update {
+            it.copy(
+                rollAngleDegrees = relativeTilt,
+                isLevelAligned = OrientationUtils.isLevelWithin(relativeTilt),
+            )
+        }
     }
 
     fun setCaptureMode(mode: CaptureMode) {

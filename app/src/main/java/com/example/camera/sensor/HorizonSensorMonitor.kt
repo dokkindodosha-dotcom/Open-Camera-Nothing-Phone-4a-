@@ -35,9 +35,10 @@ class HorizonSensorMonitor(context: Context) {
             return@callbackFlow
         }
 
-        var smoothedRoll = 0f
+        var smoothedGravityAngle = 0f
+        var hasInitialAngle = false
         var smoothedPitch = 0f
-        val alpha = 0.16f
+        val alpha = 0.18f
 
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
@@ -60,24 +61,27 @@ class HorizonSensorMonitor(context: Context) {
 
                 // Avoid unstable atan2(0, 0) jitter when device lies nearly flat
                 if (planar >= 1.5) {
-                    val rollRad = atan2(x.toDouble(), y.toDouble())
-                    val rawRollDeg = Math.toDegrees(rollRad).toFloat()
-                    val rollDeg = com.example.camera.model.OrientationUtils.normalizeQuadrantRoll(rawRollDeg)
-
-                    var delta = rollDeg - smoothedRoll
-                    if (delta > 45f) delta -= 90f
-                    if (delta < -45f) delta += 90f
-                    smoothedRoll += alpha * delta
+                    val rawGravityDeg = Math.toDegrees(atan2(x.toDouble(), y.toDouble())).toFloat()
+                    if (!hasInitialAngle) {
+                        smoothedGravityAngle = com.example.camera.model.OrientationUtils.wrapSigned180(rawGravityDeg)
+                        hasInitialAngle = true
+                    } else {
+                        val delta = com.example.camera.model.OrientationUtils.wrapSigned180(
+                            rawGravityDeg - smoothedGravityAngle
+                        )
+                        smoothedGravityAngle = com.example.camera.model.OrientationUtils.wrapSigned180(
+                            smoothedGravityAngle + alpha * delta
+                        )
+                    }
                 }
 
                 smoothedPitch += alpha * (pitchDeg - smoothedPitch)
 
-                val aligned = com.example.camera.model.OrientationUtils.isLevelWithin(smoothedRoll)
                 trySend(
                     HorizonReading(
-                        rollDegrees = smoothedRoll,
+                        rollDegrees = smoothedGravityAngle,
                         pitchDegrees = smoothedPitch,
-                        isLevel = aligned,
+                        isLevel = com.example.camera.model.OrientationUtils.isLevelWithin(smoothedGravityAngle),
                     )
                 )
             }
