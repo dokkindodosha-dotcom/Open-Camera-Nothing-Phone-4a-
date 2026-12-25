@@ -1,7 +1,9 @@
 package com.example
 
+import android.view.Surface
 import com.example.camera.model.CameraSettingsState
 import com.example.camera.model.Nothing4aHardwareProfile
+import com.example.camera.model.OrientationUtils
 import com.example.camera.model.ZoomSmoother
 import com.example.data.StorageHelper
 import org.junit.Assert.assertEquals
@@ -155,5 +157,46 @@ class OpenCameraProfileTest {
         assertFalse(StorageHelper.needsPhotoPostProcessing(defaults.copy(autoLevelPhotos = true), rollDegrees = 0.3f, false))
         assertTrue(StorageHelper.needsPhotoPostProcessing(defaults.copy(mirrorFrontPhoto = true), 0f, isFrontCamera = true))
         assertTrue(StorageHelper.needsPhotoPostProcessing(defaults.copy(jpegQuality = 80), 0f, false))
+    }
+
+    @Test
+    fun `orientation utils maps all four rotations with hysteresis`() {
+        assertEquals(Surface.ROTATION_0, OrientationUtils.degreesToSurfaceRotation(0, Surface.ROTATION_90))
+        assertEquals(Surface.ROTATION_270, OrientationUtils.degreesToSurfaceRotation(90, Surface.ROTATION_0))
+        assertEquals(Surface.ROTATION_180, OrientationUtils.degreesToSurfaceRotation(180, Surface.ROTATION_0))
+        assertEquals(Surface.ROTATION_90, OrientationUtils.degreesToSurfaceRotation(270, Surface.ROTATION_0))
+        // Deadzone around 45 degrees preserves previous rotation
+        assertEquals(Surface.ROTATION_0, OrientationUtils.degreesToSurfaceRotation(45, Surface.ROTATION_0))
+        assertEquals(Surface.ROTATION_270, OrientationUtils.degreesToSurfaceRotation(45, Surface.ROTATION_270))
+        // Unknown / flat preserves previous rotation
+        assertEquals(Surface.ROTATION_180, OrientationUtils.degreesToSurfaceRotation(-1, Surface.ROTATION_180))
+    }
+
+    @Test
+    fun `orientation utils computes relative upright icon rotation and shortest path`() {
+        assertEquals(0f, OrientationUtils.relativeIconRotationDegrees(Surface.ROTATION_90, Surface.ROTATION_90), 0.01f)
+        assertEquals(90f, OrientationUtils.relativeIconRotationDegrees(Surface.ROTATION_90, Surface.ROTATION_0), 0.01f)
+        assertEquals(-90f, OrientationUtils.relativeIconRotationDegrees(Surface.ROTATION_270, Surface.ROTATION_0), 0.01f)
+        assertEquals(180f, OrientationUtils.relativeIconRotationDegrees(Surface.ROTATION_180, Surface.ROTATION_0), 0.01f)
+        // Shortest path from -90 (270) to +180 goes via -180 (90 deg step, not 270 deg spin)
+        assertEquals(-180f, OrientationUtils.shortestRotationTarget(-90f, 180f), 0.01f)
+        assertEquals(180f, OrientationUtils.shortestRotationTarget(90f, -180f), 0.01f)
+    }
+
+    @Test
+    fun `orientation utils normalizes horizon roll to nearest cardinal edge and flips aspect ratio`() {
+        assertEquals(0f, OrientationUtils.normalizeQuadrantRoll(0f), 0.01f)
+        assertEquals(0f, OrientationUtils.normalizeQuadrantRoll(90f), 0.01f)
+        assertEquals(0f, OrientationUtils.normalizeQuadrantRoll(180f), 0.01f)
+        assertEquals(0f, OrientationUtils.normalizeQuadrantRoll(270f), 0.01f)
+        assertEquals(3f, OrientationUtils.normalizeQuadrantRoll(93f), 0.01f)
+        assertEquals(-3f, OrientationUtils.normalizeQuadrantRoll(87f), 0.01f)
+        assertTrue(OrientationUtils.isLevelWithin(0.8f))
+        assertFalse(OrientationUtils.isLevelWithin(2.0f))
+
+        assertEquals(4f / 3f, OrientationUtils.resolvePreviewAspectRatio(3f / 4f, isLandscapeContainer = true), 0.001f)
+        assertEquals(16f / 9f, OrientationUtils.resolvePreviewAspectRatio(9f / 16f, isLandscapeContainer = true), 0.001f)
+        assertEquals(3f / 4f, OrientationUtils.resolvePreviewAspectRatio(3f / 4f, isLandscapeContainer = false), 0.001f)
+        assertEquals(9f / 16f, OrientationUtils.resolvePreviewAspectRatio(9f / 16f, isLandscapeContainer = false), 0.001f)
     }
 }

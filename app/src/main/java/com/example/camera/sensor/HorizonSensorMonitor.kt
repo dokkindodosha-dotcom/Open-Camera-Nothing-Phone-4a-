@@ -61,19 +61,18 @@ class HorizonSensorMonitor(context: Context) {
                 // Avoid unstable atan2(0, 0) jitter when device lies nearly flat
                 if (planar >= 1.5) {
                     val rollRad = atan2(x.toDouble(), y.toDouble())
-                    var rollDeg = Math.toDegrees(rollRad).toFloat()
-                    if (rollDeg > 90f) rollDeg -= 180f
-                    if (rollDeg < -90f) rollDeg += 180f
+                    val rawRollDeg = Math.toDegrees(rollRad).toFloat()
+                    val rollDeg = com.example.camera.model.OrientationUtils.normalizeQuadrantRoll(rawRollDeg)
 
                     var delta = rollDeg - smoothedRoll
-                    if (delta > 90f) delta -= 180f
-                    if (delta < -90f) delta += 180f
+                    if (delta > 45f) delta -= 90f
+                    if (delta < -45f) delta += 90f
                     smoothedRoll += alpha * delta
                 }
 
                 smoothedPitch += alpha * (pitchDeg - smoothedPitch)
 
-                val aligned = kotlin.math.abs(smoothedRoll) < 1.2f
+                val aligned = com.example.camera.model.OrientationUtils.isLevelWithin(smoothedRoll)
                 trySend(
                     HorizonReading(
                         rollDegrees = smoothedRoll,

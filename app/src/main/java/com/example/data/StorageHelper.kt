@@ -126,6 +126,24 @@ object StorageHelper {
                     matrix.postRotate(270f)
                     needsMatrix = true
                 }
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> {
+                    matrix.postScale(-1f, 1f)
+                    needsMatrix = true
+                }
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> {
+                    matrix.postScale(1f, -1f)
+                    needsMatrix = true
+                }
+                ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    matrix.postRotate(90f)
+                    matrix.postScale(-1f, 1f)
+                    needsMatrix = true
+                }
+                ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    matrix.postRotate(270f)
+                    matrix.postScale(-1f, 1f)
+                    needsMatrix = true
+                }
             }
             if (isFrontCamera && settings.mirrorFrontPhoto) {
                 matrix.postScale(-1f, 1f)

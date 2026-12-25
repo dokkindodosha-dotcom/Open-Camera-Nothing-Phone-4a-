@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.camera.model.AspectRatioOption
@@ -102,6 +103,7 @@ fun QuickSettingsPopup(
     onOpenFullSettings: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    maxPopupHeight: Dp = 460.dp,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -122,7 +124,7 @@ fun QuickSettingsPopup(
         ) {
             Column(
                 modifier = Modifier
-                    .heightIn(max = 460.dp)
+                    .heightIn(max = maxPopupHeight)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {

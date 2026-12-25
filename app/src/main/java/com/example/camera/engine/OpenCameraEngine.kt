@@ -8,12 +8,15 @@ import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
+import android.hardware.display.DisplayManager
 import android.media.MediaActionSound
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.Range
+import android.view.Display
+import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.Camera2CameraInfo
@@ -85,6 +88,19 @@ class OpenCameraEngine(private val context: Context) {
     private var activeRecording: Recording? = null
     private var activeVideoPfd: ParcelFileDescriptor? = null
     private var lastHistogramTimestamp = 0L
+    private var currentTargetRotation: Int = Surface.ROTATION_0
+
+    private fun resolveDisplayRotation(): Int {
+        val dm = appContext.getSystemService(DisplayManager::class.java)
+        return dm?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
+    }
+
+    fun updateTargetRotation(rotation: Int) {
+        currentTargetRotation = rotation
+        imageCapture?.targetRotation = rotation
+        videoCapture?.targetRotation = rotation
+        imageAnalysis?.targetRotation = rotation
+    }
 
     @SuppressLint("RestrictedApi")
     @OptIn(ExperimentalCamera2Interop::class)
@@ -131,8 +147,11 @@ class OpenCameraEngine(private val context: Context) {
             }
             .build()
 
+        currentTargetRotation = resolveDisplayRotation()
+
         val previewBuilder = Preview.Builder()
             .setResolutionSelector(resolutionSelector)
+            .setTargetRotation(currentTargetRotation)
 
         val previewExtender = Camera2Interop.Extender(previewBuilder)
         if (settings.stabilizationEnabled && lensFacing == CameraSelector.LENS_FACING_BACK) {
@@ -155,6 +174,7 @@ class OpenCameraEngine(private val context: Context) {
                     .setQualitySelector(qualitySelector)
                     .build()
                 val videoBuilder = VideoCapture.Builder(recorder)
+                    .setTargetRotation(currentTargetRotation)
                 val targetFps = if (settings.videoResolution == VideoResolution.FHD_1080_60) {
                     Range(60, 60)
                 } else {
@@ -193,12 +213,14 @@ class OpenCameraEngine(private val context: Context) {
                 val icBuilder = ImageCapture.Builder()
                     .setCaptureMode(captureQuality)
                     .setResolutionSelector(resolutionSelector)
+                    .setTargetRotation(currentTargetRotation)
                     .setJpegQuality(resolvedQuality)
 
                 val ic = icBuilder.build()
                 applyFlashMode(ic, flashMode)
 
                 val analysis = ImageAnalysis.Builder()
+                    .setTargetRotation(currentTargetRotation)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build().apply {
                         setAnalyzer(analysisExecutor) { proxy ->

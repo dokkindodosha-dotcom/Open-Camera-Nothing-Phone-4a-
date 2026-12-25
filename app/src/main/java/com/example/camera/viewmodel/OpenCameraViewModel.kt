@@ -141,6 +141,10 @@ class OpenCameraViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun updateDeviceRotation(rotation: Int) {
+        engine.updateTargetRotation(rotation)
+    }
+
     fun setCaptureMode(mode: CaptureMode) {
         if (_uiState.value.isRecording) return
         timerJob?.cancel()
