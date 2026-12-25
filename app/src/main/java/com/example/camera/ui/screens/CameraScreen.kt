@@ -420,16 +420,6 @@ fun CameraScreen(
                         warmth = settings.glyphFillWarmth,
                     )
 
-                    if (settings.showHistogram && uiState.captureMode != CaptureMode.VIDEO) {
-                        LiveHistogramCard(
-                            bins = uiState.histogramBins,
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(12.dp)
-                                .graphicsLayer { rotationZ = animatedIconAngle },
-                        )
-                    }
-
                     CountdownOverlay(
                         secondsRemaining = uiState.countdownRemainingSeconds,
                         modifier = Modifier
@@ -511,6 +501,7 @@ fun CameraScreen(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
 
+                val showLumaStrip = settings.showHistogram && uiState.captureMode != CaptureMode.VIDEO
                 if (settings.showTelemetryHud) {
                     val activeStop = uiState.availableLensStops.minByOrNull {
                         abs(it.zoomRatio - uiState.zoomRatio)
@@ -529,6 +520,12 @@ fun CameraScreen(
                         evIndex = uiState.proState.evIndex,
                         evStep = uiState.capabilities.exposureStep,
                         freeStorageGb = if (settings.showFreeSpace) uiState.freeStorageGb else null,
+                        histogramBins = if (showLumaStrip) uiState.histogramBins else null,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                } else if (showLumaStrip) {
+                    LiveHistogramCard(
+                        bins = uiState.histogramBins,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }

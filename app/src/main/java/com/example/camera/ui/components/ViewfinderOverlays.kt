@@ -40,11 +40,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -180,44 +186,176 @@ fun HorizonLevelOverlay(
 fun LiveHistogramCard(
     bins: List<Float>,
     modifier: Modifier = Modifier,
+    embedded: Boolean = false,
 ) {
-    val barColor = MaterialTheme.colorScheme.primary
-    val accentColor = MaterialTheme.colorScheme.secondary
+    val curveStroke = MaterialTheme.colorScheme.secondary
+    val fillTop = MaterialTheme.colorScheme.primary
+    val clipWarn = MaterialTheme.colorScheme.tertiary
+    val safeBins = if (bins.size >= 4) bins else List(24) { 0.08f }
 
-    Surface(
-        modifier = modifier,
-        color = Color.Black.copy(alpha = 0.56f),
-        shape = RoundedCornerShape(12.dp),
-        tonalElevation = 2.dp,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.End,
+    // Estimate normalized mean brightness (0..100%) weighted by bin index
+    val totalWeight = safeBins.sum().coerceAtLeast(0.001f)
+    val weightedMean = safeBins.indices.sumOf { idx ->
+        ((idx + 0.5) / safeBins.size) * safeBins[idx].toDouble()
+    }.toFloat() / totalWeight
+    val avgPercent = (weightedMean * 100f).roundToInt().coerceIn(0, 100)
+    val isClipped = safeBins.takeLast(2).any { it > 0.88f }
+    val isUnderexposed = weightedMean < 0.20f
+
+    val badgeColor = when {
+        isClipped -> clipWarn
+        isUnderexposed -> MaterialTheme.colorScheme.primary
+        else -> curveStroke
+    }
+
+    val content: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = if (embedded) 10.dp else 12.dp,
+                    vertical = if (embedded) 5.dp else 7.dp,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = stringResource(R.string.label_luma),
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                color = Color.White.copy(alpha = 0.7f),
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Canvas(modifier = Modifier.size(width = 88.dp, height = 28.dp)) {
-                val count = bins.size.coerceAtLeast(1)
-                val barW = size.width / count
-                bins.forEachIndexed { index, value ->
-                    val h = (value * size.height).coerceAtLeast(2f)
-                    val color = if (index >= count - 3 && value > 0.85f) {
-                        accentColor
-                    } else {
-                        barColor.copy(alpha = 0.85f)
-                    }
-                    drawRoundRect(
-                        color = color,
-                        topLeft = Offset(index * barW + 0.8f, size.height - h),
-                        size = Size((barW - 1.6f).coerceAtLeast(1f), h),
-                        cornerRadius = CornerRadius(2f, 2f),
+            // Left compact label + live brightness % indicator
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .background(badgeColor, CircleShape),
+                )
+                Text(
+                    text = stringResource(R.string.label_luma),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.6.sp,
+                    ),
+                    color = Color.White.copy(alpha = 0.68f),
+                )
+                Text(
+                    text = "$avgPercent%",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = if (isClipped) clipWarn else Color.White.copy(alpha = 0.92f),
+                )
+            }
+
+            // Smooth anti-aliased luminance waveform curve with gradient fill & zone guides
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(22.dp)
+                    .testTag("luma_waveform_canvas"),
+            ) {
+                val w = size.width
+                val h = size.height
+                if (w <= 0f || h <= 0f) return@Canvas
+
+                // Subtle shadow / midtone / highlight zone reference ticks
+                val guideColor = Color.White.copy(alpha = 0.14f)
+                val dash = PathEffect.dashPathEffect(floatArrayOf(3f, 3f))
+                for (q in 1..3) {
+                    val gx = w * (q / 4f)
+                    drawLine(
+                        color = guideColor,
+                        start = Offset(gx, 2f),
+                        end = Offset(gx, h - 1f),
+                        strokeWidth = 1f,
+                        pathEffect = dash,
                     )
                 }
+
+                // Baseline
+                drawLine(
+                    color = Color.White.copy(alpha = 0.18f),
+                    start = Offset(0f, h - 0.5f),
+                    end = Offset(w, h - 0.5f),
+                    strokeWidth = 1f,
+                )
+
+                val stepX = w / (safeBins.size - 1).coerceAtLeast(1)
+                val pts = safeBins.mapIndexed { idx, value ->
+                    val clamped = value.coerceIn(0.03f, 1f)
+                    Offset(idx * stepX, h - 2f - clamped * (h - 5f))
+                }
+
+                val linePath = Path().apply {
+                    moveTo(pts.first().x, pts.first().y)
+                    for (i in 0 until pts.lastIndex) {
+                        val p0 = pts[i]
+                        val p1 = pts[i + 1]
+                        val midX = (p0.x + p1.x) / 2f
+                        cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                    }
+                }
+
+                val fillPath = Path().apply {
+                    addPath(linePath)
+                    lineTo(w, h)
+                    lineTo(0f, h)
+                    close()
+                }
+
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            fillTop.copy(alpha = 0.44f),
+                            curveStroke.copy(alpha = 0.12f),
+                            Color.Transparent,
+                        ),
+                    ),
+                )
+
+                drawPath(
+                    path = linePath,
+                    brush = Brush.horizontalGradient(
+                        colors = if (isClipped) {
+                            listOf(
+                                fillTop.copy(alpha = 0.8f),
+                                curveStroke.copy(alpha = 0.95f),
+                                clipWarn,
+                            )
+                        } else {
+                            listOf(
+                                fillTop.copy(alpha = 0.72f),
+                                Color.White.copy(alpha = 0.9f),
+                                curveStroke.copy(alpha = 0.95f),
+                            )
+                        },
+                    ),
+                    style = Stroke(
+                        width = 1.6.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
+                )
             }
+        }
+    }
+
+    if (embedded) {
+        Box(modifier = modifier.fillMaxWidth()) {
+            content()
+        }
+    } else {
+        Surface(
+            modifier = modifier
+                .fillMaxWidth()
+                .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                .testTag("luma_histogram_strip"),
+            color = Color.Black.copy(alpha = 0.56f),
+            shape = RoundedCornerShape(14.dp),
+        ) {
+            content()
         }
     }
 }
@@ -373,57 +511,79 @@ fun TelemetryHudBanner(
     evStep: Float,
     modifier: Modifier = Modifier,
     freeStorageGb: Float? = null,
+    histogramBins: List<Float>? = null,
 ) {
     Surface(
-        modifier = modifier,
-        color = Color.Black.copy(alpha = 0.52f),
-        shape = RoundedCornerShape(14.dp),
+        modifier = modifier
+            .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+            .testTag("telemetry_hud_banner"),
+        color = Color.Black.copy(alpha = 0.54f),
+        shape = RoundedCornerShape(16.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .background(MaterialTheme.colorScheme.tertiary, CircleShape),
-                )
-                Text(
-                    text = activeLensSpec,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (freeStorageGb != null && freeStorageGb > 0f) {
-                    HudPill(
-                        text = String.format(Locale.US, "%.1f GB", freeStorageGb),
-                        highlight = false,
+                Row(
+                    modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .background(MaterialTheme.colorScheme.tertiary, CircleShape),
+                    )
+                    Text(
+                        text = activeLensSpec,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (hdrActive) {
-                    HudPill(text = stringResource(R.string.label_hdr), highlight = true)
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    if (freeStorageGb != null && freeStorageGb > 0f) {
+                        HudPill(
+                            text = String.format(Locale.US, "%.1f GB", freeStorageGb),
+                            highlight = false,
+                        )
+                    }
+                    if (hdrActive) {
+                        HudPill(text = stringResource(R.string.label_hdr), highlight = true)
+                    }
+                    HudPill(text = colorProfileLabel, highlight = false)
+                    HudPill(text = aspectLabel, highlight = false)
+                    val evVal = evIndex * evStep
+                    val evText = if (evIndex == 0) "EV 0" else String.format(Locale.US, "EV %+.1f", evVal)
+                    val isoText = iso?.let { "ISO $it" } ?: evText
+                    Text(
+                        text = isoText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
                 }
-                HudPill(text = colorProfileLabel, highlight = false)
-                HudPill(text = aspectLabel, highlight = false)
-                val evVal = evIndex * evStep
-                val evText = if (evIndex == 0) "EV 0" else String.format(Locale.US, "EV %+.1f", evVal)
-                val isoText = iso?.let { "ISO $it" } ?: evText
-                Text(
-                    text = isoText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary,
+            }
+
+            if (histogramBins != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp)
+                        .height(0.6.dp)
+                        .background(Color.White.copy(alpha = 0.12f)),
+                )
+                LiveHistogramCard(
+                    bins = histogramBins,
+                    embedded = true,
                 )
             }
         }

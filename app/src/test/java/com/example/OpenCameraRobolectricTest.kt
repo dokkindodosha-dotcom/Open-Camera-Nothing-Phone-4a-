@@ -26,6 +26,7 @@ import com.example.camera.ui.components.Nothing4aLensSelectorBar
 import com.example.camera.ui.components.ProManualControlPanel
 import com.example.camera.ui.components.QuickSettingsPopup
 import com.example.camera.ui.components.StorageSettingsCard
+import com.example.camera.ui.components.TelemetryHudBanner
 import com.example.camera.ui.components.ZoomArcDial
 import com.example.camera.ui.screens.GalleryPreviewScreen
 import com.example.camera.ui.screens.SettingsScreen
@@ -399,5 +400,30 @@ class OpenCameraRobolectricTest {
         assertEquals(FlashMode.TORCH, vm.uiState.value.flashMode)
         vm.setFlashMode(FlashMode.AUTO)
         assertEquals(FlashMode.AUTO, vm.uiState.value.flashMode)
+    }
+
+    @Test
+    fun `telemetry hud embeds smooth luma waveform without overlapping viewfinder`() {
+        val sampleBins = List(24) { idx -> (idx / 23f).coerceIn(0.05f, 1f) }
+        composeTestRule.setContent {
+            OpenCameraTheme(themeStyle = AppThemeStyle.NOTHING_OBSIDIAN) {
+                TelemetryHudBanner(
+                    deviceLabel = "Nothing Phone (4a)",
+                    activeLensSpec = "50MP GN9 · f/1.88 OIS",
+                    aspectLabel = "4:3",
+                    hdrActive = true,
+                    colorProfileLabel = "TRUE",
+                    iso = 100,
+                    evIndex = 0,
+                    evStep = 0.333f,
+                    freeStorageGb = 128.4f,
+                    histogramBins = sampleBins,
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("telemetry_hud_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("luma_waveform_canvas").assertIsDisplayed()
+        composeTestRule.onNodeWithText("LUMA").assertIsDisplayed()
     }
 }
